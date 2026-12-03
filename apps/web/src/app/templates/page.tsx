@@ -19,11 +19,11 @@ export default function TemplateStudioPage() {
   const [style, setStyle] = useState<TemplateStyle>("classic");
   const [accent, setAccent] = useState("#17345f");
   const [organisation, setOrganisation] = useState("SOLL Network");
-  const [certificateTitle, setCertificateTitle] = useState("Certificate of Completion");
-  const [recipient, setRecipient] = useState("John Doe");
-  const [programme, setProgramme] = useState("Introduction to Cybersecurity");
-  const [date, setDate] = useState("26 November 2026");
-  const [signatory, setSignatory] = useState("Programme Director");
+  const [certificateTitle, setCertificateTitle] = useState("Certificate of Participation");
+  const [recipient, setRecipient] = useState("");
+  const [programme, setProgramme] = useState("T3 Program");
+  const [date, setDate] = useState("");
+  const [signatory, setSignatory] = useState("Authorised Representative");
   const [logo, setLogo] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -71,7 +71,7 @@ export default function TemplateStudioPage() {
         <div>
           <p className="text-sm font-medium text-[#397454]">Template studio</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#20382c]">Design your certificate</h1>
-          <p className="mt-1 text-sm text-[#879188]">Make a certificate that reflects your organisation.</p>
+          <p className="mt-1 text-sm text-[#879188]">Prepare a participation certificate for verified T3 attendees.</p>
         </div>
         <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800">
           Demo preview · not yet connected to the API
@@ -114,7 +114,7 @@ export default function TemplateStudioPage() {
               <input className={fieldClass} value={organisation} onChange={(e) => setOrganisation(e.target.value)} />
             </label>
             <label className="mt-3 block text-xs font-medium text-[#718075]">
-              Certificate heading
+              Certificate title
               <input className={fieldClass} value={certificateTitle} onChange={(e) => setCertificateTitle(e.target.value)} />
             </label>
             <label className="mt-3 block text-xs font-medium text-[#718075]">
@@ -122,7 +122,7 @@ export default function TemplateStudioPage() {
               <input className={fieldClass} value={recipient} onChange={(e) => setRecipient(e.target.value)} />
             </label>
             <label className="mt-3 block text-xs font-medium text-[#718075]">
-              Programme / achievement
+              Programme name
               <input className={fieldClass} value={programme} onChange={(e) => setProgramme(e.target.value)} />
             </label>
             <div className="mt-3 grid grid-cols-2 gap-3">
@@ -175,7 +175,7 @@ export default function TemplateStudioPage() {
             </button>
           </div>
           {notice && <p role="status" className="text-xs font-medium text-emerald-700">{notice}</p>}
-          <p className="text-xs leading-5 text-[#a4ada2]">This presentation build saves a draft in this browser only. Server-side template storage and PDF generation are not connected yet.</p>
+          <p className="text-xs leading-5 text-[#a4ada2]">This is a local design preview only. It is not an issued certificate. Server-side template storage, verified branding, QR codes and PDF generation are not connected yet.</p>
         </section>
 
         <section className="min-w-0">
@@ -202,11 +202,11 @@ export default function TemplateStudioPage() {
                 <p className="text-[clamp(8px,1.3vw,13px)] font-extrabold uppercase tracking-[0.2em]" style={{ color: accent }}>{organisation || "Your organisation"}</p>
                 <div className="my-[2%] h-px w-1/4" style={{ background: accent, opacity: 0.45 }} />
                 <p className="text-[clamp(9px,1.7vw,17px)] font-medium text-[#879188]">{certificateTitle || "Certificate of Achievement"}</p>
-                <p className="mt-[2%] font-serif text-[clamp(22px,5vw,48px)] leading-tight text-[#20382c]">{recipient || "Recipient name"}</p>
+                <p className="mt-[2%] font-serif text-[clamp(22px,5vw,48px)] leading-tight text-[#20382c]">{recipient || "Participant name"}</p>
                 <p className="mt-[2%] max-w-[80%] text-[clamp(8px,1.5vw,14px)] leading-relaxed text-[#718075]">
-                  has successfully completed the programme
+                  participated in the programme
                 </p>
-                <p className="mt-[1%] max-w-[85%] font-semibold text-[clamp(11px,2vw,20px)]" style={{ color: accent }}>{programme || "Programme title"}</p>
+                <p className="mt-[1%] max-w-[85%] font-semibold text-[clamp(11px,2vw,20px)]" style={{ color: accent }}>{programme || "T3 Program"}</p>
                 <p className="mt-[3%] text-[clamp(8px,1.3vw,13px)] text-[#879188]">Awarded on {date || "Issue date"}</p>
                 <div className="mt-[4%] flex w-full items-end justify-between gap-4 px-[4%]">
                   <div className="w-[32%] border-t border-[#aeb9aa] pt-1.5 text-left">
@@ -214,10 +214,8 @@ export default function TemplateStudioPage() {
                     <p className="text-[clamp(6px,0.9vw,9px)] text-[#879188]">Authorised signature</p>
                   </div>
                   <div className="hidden text-center sm:block">
-                    <div className="mx-auto grid h-10 w-10 grid-cols-3 gap-0.5 border border-slate-300 p-1 opacity-70">
-                      {Array.from({ length: 9 }).map((_, index) => <span key={index} className={index % 2 === 0 ? "bg-slate-700" : "bg-slate-200"} />)}
-                    </div>
-                    <p className="mt-1 text-[8px] text-[#a4ada2]">Verify credential</p>
+                    <div className="mx-auto flex h-10 w-10 items-center justify-center border border-dashed border-slate-300 text-[7px] text-slate-400">QR</div>
+                    <p className="mt-1 text-[8px] text-[#a4ada2]">Added after issuance</p>
                   </div>
                   <div className="w-[32%] border-t border-[#aeb9aa] pt-1.5 text-right">
                     <p className="text-[clamp(7px,1.1vw,11px)] font-semibold text-[#304438]">{organisation || "Issuing organisation"}</p>
