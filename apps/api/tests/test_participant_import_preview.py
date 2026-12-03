@@ -27,7 +27,7 @@ def client(db_session):
         app.dependency_overrides.update(previous_overrides)
 
 
-def setup_owner(db_session, client):
+def setup_owner(db_session, client, *, role="owner"):
     user = User(
         email=f"{uuid.uuid4().hex}@example.com",
         email_verified_at=datetime.now(timezone.utc),
@@ -51,7 +51,7 @@ def setup_owner(db_session, client):
         OrganizationMembership(
             organization_id=organization.id,
             user_id=user.id,
-            role="owner",
+            role=role,
             is_active=True,
         )
     )
@@ -241,3 +241,27 @@ def test_import_skips_email_already_in_organisation(client, db_session):
     assert body["created_count"] == 0
     assert body["already_present_count"] == 1
     assert db_session.query(Recipient).filter_by(organization_id=organization.id).count() == 1
+
+
+
+def test_issuer_can_preview_but_cannot_import(client, db_session):
+    organization = setup_owner(db_session, client, role="issuer")
+    payload = csv_bytes([participant("Ada Participant", "ada@example.com")])
+    headers = {"X-CSRF-Token": client.cookies.get("soll_csrf")}
+
+    preview_response = client.post(
+        f"/api/v1/organizations/{organization.id}/participants/import-preview",
+        files={"file": ("t3.csv", payload, "text/csv")},
+        headers=headers,
+    )
+    assert preview_response.status_code == 200
+
+    import_response = client.post(
+        f"/api/v1/organizations/{organization.id}/participants/import",
+        files={"file": ("t3.csv", payload, "text/csv")},
+        headers=headers,
+    )
+    assert import_response.status_code == 403
+    from app.models import Recipient, RecipientImportBatch
+    assert db_session.query(Recipient).count() == 0
+    assert db_session.query(RecipientImportBatch).count() == 0
