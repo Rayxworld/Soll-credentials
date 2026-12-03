@@ -28,6 +28,7 @@ ROLE_PERMISSIONS = {
         "programs:manage",
         "recipients:manage",
         "templates:manage",
+        "templates:read",
         "credentials:issue",
         "credentials:revoke",
         "credentials:read",
