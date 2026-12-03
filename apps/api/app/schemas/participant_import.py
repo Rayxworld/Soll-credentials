@@ -1,5 +1,7 @@
-from pydantic import BaseModel, ConfigDict, Field
+from datetime import datetime
 from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ParticipantImportPreviewRow(BaseModel):
@@ -36,9 +38,6 @@ class ParticipantImportResult(BaseModel):
     invalid_count: int
     duplicate_count: int
     idempotent_replay: bool
-
-
-from datetime import datetime
 
 
 class RecipientListItem(BaseModel):
