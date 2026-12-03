@@ -19,6 +19,16 @@ export type Organization = {
   created_at: string;
 };
 
+export type RecipientSummary = {
+  id: string;
+  full_name: string;
+  email: string | null;
+  course_selected: string | null;
+  program_id: string | null;
+  program_name: string | null;
+  created_at: string;
+};
+
 export type ParticipantImportPreviewRow = {
   source_row: number;
   full_name: string;
@@ -131,3 +141,47 @@ export type ParticipantImportResult = {
   duplicate_count: number;
   idempotent_replay: boolean;
 };
+
+
+export async function apiRequestText(
+  path: string,
+  options: RequestInit = {},
+): Promise<string> {
+  const headers = new Headers(options.headers);
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+
+  if (options.body && !isFormData && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const method = (options.method ?? "GET").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const csrfToken = getCsrfToken();
+    if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    method,
+    headers,
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    let message = `Request failed (${response.status}).`;
+    try {
+      const body = (await response.json()) as ApiErrorBody;
+      if (typeof body.detail === "string") message = body.detail;
+      else if (Array.isArray(body.detail) && body.detail[0]?.msg) {
+        message = body.detail[0].msg;
+      }
+    } catch {
+      // Keep the safe status-based message when the response is not JSON.
+    }
+    throw new ApiError(message, response.status);
+  }
+
+  return response.text();
+}
