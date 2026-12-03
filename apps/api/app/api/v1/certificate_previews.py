@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from html import escape
+from pathlib import Path
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -13,6 +14,12 @@ from app.schemas.certificate_preview import CertificatePreviewRequest
 from app.services.authorization import require_permission
 
 router = APIRouter(prefix="/organizations", tags=["Certificate previews"])
+
+# Inline the official SOLL Network asset so the preview does not request it
+# from the frontend origin (the HTML is returned by the API through a proxy).
+SOLL_NETWORK_LOGO = (
+    Path(__file__).resolve().parents[2] / "assets" / "soll-network-logo.svg"
+).read_text(encoding="utf-8")
 
 
 def _certificate_preview_html(
@@ -48,7 +55,8 @@ def _certificate_preview_html(
   body {{ margin: 0; padding: 28px; background: #f2f2f2; color: #171717; font-family: Georgia, 'Times New Roman', serif; }}
   .notice {{ max-width: 1100px; margin: 0 auto 14px; padding: 10px 14px; border: 1px solid #d6d6d6; background: #fff; color: #444; font: 600 12px/1.5 Arial, sans-serif; letter-spacing: .04em; text-align: center; }}
   .certificate {{ position: relative; display: flex; min-height: 690px; max-width: 1100px; margin: 0 auto; padding: 58px 72px; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; border: 8px double {color}; background: #fff; text-align: center; }}
-  .brand-logo {{ display: block; width: min(310px, 48%); height: 82px; margin: 0 auto 28px; object-fit: contain; }}
+  .brand-logo {{ display: block; width: min(310px, 48%); height: 82px; margin: 0 auto 28px; }}
+  .brand-logo svg {{ display: block; width: 100%; height: 100%; }}
   .eyebrow {{ margin: 0 0 12px; color: #555; font: 600 11px/1.5 Arial, sans-serif; letter-spacing: .22em; text-transform: uppercase; }}
   h1 {{ max-width: 780px; margin: 0; color: {color}; font-size: clamp(30px, 5vw, 54px); font-weight: 500; line-height: 1.12; }}
   .intro {{ margin: 34px 0 12px; color: #555; font: 16px/1.6 Arial, sans-serif; }}
@@ -62,7 +70,7 @@ def _certificate_preview_html(
 <body>
 <div class="notice">PREVIEW ONLY · NOT AN ISSUED CERTIFICATE · NO BLOCKCHAIN RECORD EXISTS FOR THIS PREVIEW</div>
 <main class="certificate">
-  <img class="brand-logo" src="/soll-network-logo.svg" alt="The Soll Network logo">
+  <div class="brand-logo">{SOLL_NETWORK_LOGO}</div>
   <p class="eyebrow">Proudly presents</p>
   <h1>{title}</h1>
   <p class="intro">This certificate is prepared for</p>
