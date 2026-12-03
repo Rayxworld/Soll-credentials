@@ -7,9 +7,9 @@ import DashboardHeader from "@/components/dashboard-header";
 type TemplateStyle = "classic" | "modern" | "minimal";
 
 const presets: { id: TemplateStyle; name: string; description: string; color: string }[] = [
-  { id: "classic", name: "Heritage", description: "Formal border and traditional layout", color: "#17345f" },
-  { id: "modern", name: "Modern", description: "Bold colour, clean geometry", color: "#3156d8" },
-  { id: "minimal", name: "Minimal", description: "Quiet typography and open space", color: "#17766b" },
+  { id: "classic", name: "Heritage", description: "Formal border in monochrome", color: "#222222" },
+  { id: "modern", name: "Modern", description: "Strong black header and clean geometry", color: "#444444" },
+  { id: "minimal", name: "Minimal", description: "Quiet typography and open space", color: "#777777" },
 ];
 
 const fieldClass =
@@ -17,7 +17,7 @@ const fieldClass =
 
 export default function TemplateStudioPage() {
   const [style, setStyle] = useState<TemplateStyle>("classic");
-  const [accent, setAccent] = useState("#17345f");
+  const [accent, setAccent] = useState("#222222");
   const [organisation, setOrganisation] = useState("SOLL Network");
   const [certificateTitle, setCertificateTitle] = useState("Certificate of Participation");
   const [recipient, setRecipient] = useState("");
@@ -157,6 +157,7 @@ export default function TemplateStudioPage() {
             </label>
             <label className="mt-3 block text-xs font-medium text-[#718075]">
               Organisation logo
+              <p className="mt-1 text-[11px] leading-4 text-[#879188]">Use the black combined SOLL Network logo on this light certificate. The logo is displayed without cropping.</p>
               <input
                 type="file"
                 accept="image/*"
@@ -196,8 +197,8 @@ export default function TemplateStudioPage() {
               {style === "classic" && <div className="absolute inset-2 border border-current opacity-30" style={{ color: accent }} />}
               {style === "modern" && <div className="absolute -right-16 top-10 h-44 w-44 rotate-45 opacity-10" style={{ background: accent }} />}
               <div className={`relative flex h-full flex-col items-center justify-center px-[7%] py-[5%] ${style === "modern" ? "pt-[14%]" : ""}`}>
-                <div className="mb-[2%] flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 text-lg font-bold sm:h-16 sm:w-16 sm:text-2xl" style={{ borderColor: accent, color: accent }}>
-                  {logo ? <span aria-label="Organisation logo" role="img" className="h-full w-full bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url(${logo})` }} /> : <span>{organisation.trim().charAt(0) || "S"}</span>}
+                <div className="mb-[2%] flex h-10 w-[min(42%,220px)] items-center justify-center text-lg font-bold sm:h-14 sm:text-2xl" style={{ color: accent }}>
+                  {logo ? <img src={logo} alt={`${organisation || "Organisation"} logo`} className="max-h-full max-w-full object-contain" /> : <span>{organisation.trim().charAt(0) || "S"}</span>}
                 </div>
                 <p className="text-[clamp(8px,1.3vw,13px)] font-extrabold uppercase tracking-[0.2em]" style={{ color: accent }}>{organisation || "Your organisation"}</p>
                 <div className="my-[2%] h-px w-1/4" style={{ background: accent, opacity: 0.45 }} />
