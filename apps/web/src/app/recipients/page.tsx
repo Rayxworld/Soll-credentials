@@ -20,6 +20,11 @@ export default function RecipientsPage() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ParticipantImportPreview | null>(null);
   const [importResult, setImportResult] = useState<ParticipantImportResult | null>(null);
+  const [recipients, setRecipients] = useState<RecipientSummary[]>([]);
+  const [selectedRecipientId, setSelectedRecipientId] = useState("");
+  const [recipientLoading, setRecipientLoading] = useState(false);
+  const [certificateHtml, setCertificateHtml] = useState("");
+  const [certificateBusy, setCertificateBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,6 +47,66 @@ export default function RecipientsPage() {
     void loadOrganizations();
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!organizationId) {
+      setRecipients([]);
+      setSelectedRecipientId("");
+      setCertificateHtml("");
+      return;
+    }
+    let active = true;
+    setRecipientLoading(true);
+    setCertificateHtml("");
+    apiRequest<RecipientSummary[]>(
+      `/api/v1/organizations/${organizationId}/recipients?limit=500`,
+    )
+      .then((rows) => {
+        if (!active) return;
+        setRecipients(rows);
+        setSelectedRecipientId((current) =>
+          rows.some((row) => row.id === current) ? current : rows[0]?.id ?? "",
+        );
+      })
+      .catch((err) => {
+        if (active) {
+          setRecipients([]);
+          setError(err instanceof Error ? err.message : "Could not load saved recipients.");
+        }
+      })
+      .finally(() => {
+        if (active) setRecipientLoading(false);
+      });
+    return () => { active = false; };
+  }, [organizationId]);
+
+  async function loadCertificatePreview() {
+    if (!organizationId || !selectedRecipientId) return;
+    setCertificateBusy(true);
+    setCertificateHtml("");
+    setError("");
+    setNotice("");
+    try {
+      const html = await apiRequestText(
+        `/api/v1/organizations/${organizationId}/recipients/${selectedRecipientId}/certificate-preview`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            certificate_title: "Certificate of Participation",
+            signatory_label: "Authorised Representative",
+            accent_color: "#222222",
+          }),
+        },
+      );
+      setCertificateHtml(html);
+      setNotice("Server-generated certificate preview loaded. This is not an issued credential.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not generate the certificate preview.");
+    } finally {
+      setCertificateBusy(false);
+    }
+  }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0] ?? null;
@@ -133,7 +198,7 @@ export default function RecipientsPage() {
                 Organisation
                 <select
                   value={organizationId}
-                  onChange={(event) => { setOrganizationId(event.target.value); setPreview(null); setImportResult(null); }}
+                  onChange={(event) => { setOrganizationId(event.target.value); setPreview(null); setImportResult(null); setCertificateHtml(""); }}
                   disabled={loading || organizations.length === 0}
                   className="mt-2 w-full rounded-lg border border-[#dce3d8] bg-white px-3 py-3 text-sm outline-none focus:border-[#668b6a] disabled:opacity-60"
                   required
@@ -273,6 +338,57 @@ export default function RecipientsPage() {
                 <div><p className="text-xs text-[#879188]">Import batch</p><p className="mt-1 break-all font-mono text-xs text-[#53675a]">{importResult.batch_id}</p></div>
               </section>
             )}
+
+            <section className={`${panel} space-y-4 p-5`}>
+              <div>
+                <h2 className="font-semibold text-[#20382c]">Certificate preview</h2>
+                <p className="mt-1 text-xs leading-5 text-[#718075]">
+                  Select an already-saved recipient. The preview is rendered by the API from that recipient and programme record.
+                </p>
+              </div>
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <select
+                  value={selectedRecipientId}
+                  onChange={(event) => { setSelectedRecipientId(event.target.value); setCertificateHtml(""); }}
+                  disabled={recipientLoading || recipients.length === 0}
+                  className="min-w-0 flex-1 rounded-lg border border-[#dce3d8] bg-white px-3 py-3 text-sm text-[#304438] outline-none focus:border-[#668b6a] disabled:opacity-60"
+                >
+                  {recipients.length === 0 && <option value="">{recipientLoading ? "Loading recipients…" : "No saved recipients found"}</option>}
+                  {recipients.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.full_name}{person.course_selected ? ` · ${person.course_selected}` : ""}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => void loadCertificatePreview()}
+                  disabled={certificateBusy || recipientLoading || !selectedRecipientId}
+                  className={button}
+                >
+                  {certificateBusy ? "Generating preview…" : "Generate certificate preview"}
+                </button>
+              </div>
+              {recipients.length > 0 && (
+                <p className="text-xs text-[#879188]">
+                  {recipients.length} active recipient records loaded. Only saved records can be previewed.
+                </p>
+              )}
+              {certificateHtml && (
+                <div className="overflow-hidden rounded-xl border border-[#dce3d8] bg-white">
+                  <div className="border-b border-[#e8ece4] bg-[#f4f6f0] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[#53675a]">
+                    Server-rendered · Preview only · Not issued
+                  </div>
+                  <iframe
+                    title="Certificate of Participation preview"
+                    srcDoc={certificateHtml}
+                    sandbox=""
+                    referrerPolicy="no-referrer"
+                    className="h-[760px] w-full bg-white"
+                  />
+                </div>
+              )}
+            </section>
 
             <p className="rounded-lg border border-[#e8ece4] bg-white p-4 text-xs leading-5 text-[#879188]">
               Import is a separate, explicit action. The backend recalculates eligibility from the uploaded file before saving and prevents duplicate organisation email records. Credentials are not issued by this workflow.
