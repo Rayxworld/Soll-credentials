@@ -166,6 +166,19 @@ export default function RecipientsPage() {
           ? "This exact CSV was already imported. No duplicate recipients were created."
           : "T3 recipient import completed. No certificates were issued.",
       );
+      try {
+        const savedRecipients = await apiRequest<RecipientSummary[]>(
+          `/api/v1/organizations/${organizationId}/recipients?limit=500`,
+        );
+        setRecipients(savedRecipients);
+        setSelectedRecipientId((current) =>
+          savedRecipients.some((person) => person.id === current)
+            ? current
+            : savedRecipients[0]?.id ?? "",
+        );
+      } catch {
+        setNotice("Import completed. Refresh the page if the recipient list does not update.");
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not import these participants.");
     } finally {
