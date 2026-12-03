@@ -2,8 +2,8 @@ import Link from "next/link";
 import CredentialVerifier from "@/components/credential-verifier";
 
 export const metadata = {
-  title: "Verify a credential | SOLL",
-  description: "Independently check a SOLL credential's public on-chain record.",
+  title: "Verify a certificate | SOLL",
+  description: "Check an issued SOLL participation certificate against the platform record and cryptographic integrity proof.",
 };
 
 export default function VerifyPage() {
@@ -23,7 +23,7 @@ export default function VerifyPage() {
       </header>
       <CredentialVerifier />
       <footer className="mx-auto mt-12 max-w-5xl border-t border-[#e2e7df] pt-5 text-center text-[10px] text-[#9aa39a]">
-        © SOLL Credential. Built for verifiable achievement.
+        © SOLL Credential. Platform-issued certificates are checked against the official issuance record.
       </footer>
     </main>
   );
