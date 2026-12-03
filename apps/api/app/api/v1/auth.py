@@ -1,4 +1,6 @@
-﻿import secrets
+import secrets
+from datetime import datetime, timezone
+import hmac
 
 from fastapi import (
     APIRouter,
@@ -8,6 +10,7 @@ from fastapi import (
     Response,
     status,
 )
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import (
@@ -18,37 +21,43 @@ from app.api.v1.dependencies import (
 from app.core.config import settings
 from app.core.security import hash_token
 from app.db.dependencies import get_db
+from app.models import User
 from app.schemas.auth import (
     AuthenticatedResponse,
     CSRFTokenResponse,
     AuthenticatedUserResponse,
     MessageResponse,
-    OTPRequest,
-    OTPVerificationRequest,
+    PasswordLoginRequest,
 )
 from app.services.auth_session import (
     create_auth_session,
     revoke_auth_session,
 )
-from app.services.email_delivery import send_otp_email
-from app.services.email_otp import (
-    normalize_email,
-    request_email_otp,
-    verify_email_otp,
-)
+from app.services.email_otp import normalize_email
 from app.services.ip_rate_limit import enforce_ip_rate_limit
 
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-def _require_owner_email(email: str) -> None:
-    configured_owner = settings.owner_email.strip()
-    if not configured_owner or normalize_email(email) != normalize_email(configured_owner):
+def _allowed_owner_emails() -> set[str]:
+    configured = [settings.owner_email, settings.owner_emails]
+    return {
+        normalize_email(email)
+        for value in configured
+        for email in value.split(",")
+        if email.strip()
+    }
+
+
+def _require_owner_email(email: str) -> str:
+    normalized = normalize_email(email)
+    if normalized not in _allowed_owner_emails():
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="This workspace is restricted to its authorised owner.",
+            detail="This workspace is restricted to its authorised operators.",
         )
+    return normalized
 
 
 def set_auth_cookies(
@@ -98,95 +107,61 @@ def clear_auth_cookies(response: Response) -> None:
 
 
 @router.post(
-    "/request-code",
-    response_model=MessageResponse,
-)
-def request_code(
-    request: Request,
-    payload: OTPRequest,
-    db: Session = Depends(get_db),
-) -> MessageResponse:
-    _require_owner_email(str(payload.email))
-    enforce_ip_rate_limit(request, db, "otp_request")
-
-    try:
-        dispatch = request_email_otp(db, str(payload.email))
-        send_otp_email(dispatch.email, dispatch.code)
-        db.commit()
-
-    except ValueError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=str(exc),
-        ) from exc
-
-    except RuntimeError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Email delivery is temporarily unavailable.",
-        ) from exc
-
-    except Exception:
-        db.rollback()
-        raise
-
-    return MessageResponse(
-        message=(
-            "If the address can receive email, "
-            "a sign-in code has been sent."
-        )
-    )
-
-
-@router.post(
-    "/verify-code",
+    "/login",
     response_model=AuthenticatedResponse,
 )
-def verify_code(
+def password_login(
     request: Request,
-    payload: OTPVerificationRequest,
+    payload: PasswordLoginRequest,
     response: Response,
     db: Session = Depends(get_db),
 ) -> AuthenticatedResponse:
-    _require_owner_email(str(payload.email))
-    enforce_ip_rate_limit(request, db, "otp_verify")
+    email = _require_owner_email(str(payload.email))
+    configured_password = settings.shared_access_password
 
-    try:
-        result = verify_email_otp(
-            db,
-            str(payload.email),
-            payload.code,
-        )
-    except ValueError as exc:
-        db.rollback()
+    if configured_password is None or not configured_password.get_secret_value():
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Invalid verification request.",
-        ) from exc
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Private workspace access is not configured.",
+        )
 
-    if not result.success or result.user is None:
-        db.commit()
+    enforce_ip_rate_limit(request, db, "password_login")
+
+    if not hmac.compare_digest(
+        payload.password,
+        configured_password.get_secret_value(),
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired verification code.",
+            detail="Invalid email or workspace password.",
         )
 
-    created = create_auth_session(db, result.user)
+    user = db.scalar(
+        select(User)
+        .where(func.lower(User.email) == email)
+        .with_for_update()
+    )
+    now = datetime.now(timezone.utc)
+
+    if user is None:
+        user = User(email=email, email_verified_at=now)
+        db.add(user)
+        db.flush()
+    elif not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is inactive.",
+        )
+    elif user.email_verified_at is None:
+        user.email_verified_at = now
+
+    created = create_auth_session(db, user)
     db.commit()
 
-    set_auth_cookies(
-        response,
-        created.session_token,
-        created.csrf_token,
-    )
+    set_auth_cookies(response, created.session_token, created.csrf_token)
 
     return AuthenticatedResponse(
-        user=AuthenticatedUserResponse(
-            id=result.user.id,
-            email=result.user.email,
-        ),
+        user=AuthenticatedUserResponse(id=user.id, email=user.email),
         csrf_token=created.csrf_token,
     )
 
