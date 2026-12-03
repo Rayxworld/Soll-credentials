@@ -5,15 +5,15 @@ from collections import Counter
 from uuid import UUID
 
 from email_validator import EmailNotValidError, validate_email
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.v1.dependencies import AuthContext, require_csrf
+from app.api.v1.dependencies import AuthContext, get_current_auth, require_csrf
 from app.db.dependencies import get_db
 from app.models import Organization, OrganizationMembership, Program, Recipient, RecipientImportBatch
-from app.schemas.participant_import import ParticipantImportPreview, ParticipantImportPreviewRow, ParticipantImportResult
+from app.schemas.participant_import import ParticipantImportPreview, ParticipantImportPreviewRow, ParticipantImportResult, RecipientListItem
 from app.services.authorization import require_permission
 
 router = APIRouter(prefix="/organizations", tags=["Participant imports"])
@@ -202,3 +202,38 @@ async def import_participants(
         db.rollback()
         raise
     return _result_from_batch(batch, replay=False)
+
+
+@router.get("/{organization_id}/recipients", response_model=list[RecipientListItem])
+def list_recipients(
+    organization_id: UUID,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    auth: AuthContext = Depends(get_current_auth),
+    db: Session = Depends(get_db),
+) -> list[RecipientListItem]:
+    """List recipient records within an organisation for certificate preview selection."""
+    _authorized_organization(organization_id, auth, db, permission="recipients:read")
+    rows = db.execute(
+        select(Recipient, Program)
+        .outerjoin(Program, Program.id == Recipient.program_id)
+        .where(
+            Recipient.organization_id == organization_id,
+            Recipient.is_active.is_(True),
+        )
+        .order_by(Recipient.full_name.asc(), Recipient.id.asc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return [
+        RecipientListItem(
+            id=recipient.id,
+            full_name=recipient.full_name,
+            email=recipient.email,
+            course_selected=recipient.course_selected,
+            program_id=recipient.program_id,
+            program_name=program.name if program else None,
+            created_at=recipient.created_at,
+        )
+        for recipient, program in rows
+    ]
