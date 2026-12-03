@@ -1,14 +1,14 @@
 """store issued PDF bytes and prevent duplicate programme credentials
 
 Revision ID: 3ac91f2d7e40
-Revises: b3a7d91c4e62
+Revises: 4e91c6a2d7b0
 """
 from typing import Sequence, Union
 from alembic import op
 import sqlalchemy as sa
 
 revision: str = "3ac91f2d7e40"
-down_revision: Union[str, Sequence[str], None] = "b3a7d91c4e62"
+down_revision: Union[str, Sequence[str], None] = "4e91c6a2d7b0"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
