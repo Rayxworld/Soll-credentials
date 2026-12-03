@@ -1,6 +1,5 @@
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://soll-credentialsapi.onrender.com"
-).replace(/\/$/, "");
+// Route API traffic through this Next.js origin so auth cookies remain first-party.
+const API_BASE_URL = "";
 
 const CSRF_STORAGE_KEY = "soll_csrf_token";
 
@@ -17,6 +16,34 @@ export type Organization = {
   is_active: boolean;
   chain_registered: boolean;
   created_at: string;
+};
+
+export type RecipientSummary = {
+  id: string;
+  full_name: string;
+  email: string | null;
+  course_selected: string | null;
+  program_id: string | null;
+  program_name: string | null;
+  created_at: string;
+};
+
+export type ParticipantImportPreviewRow = {
+  source_row: number;
+  full_name: string;
+  email: string;
+  course_selected: string | null;
+};
+
+export type ParticipantImportPreview = {
+  source_rows: number;
+  eligible_count: number;
+  not_joined_count: number;
+  not_approved_count: number;
+  invalid_count: number;
+  duplicate_count: number;
+  participants: ParticipantImportPreviewRow[];
+  issues: string[];
 };
 
 type ApiErrorBody = { detail?: string | { msg?: string }[] };
@@ -50,7 +77,11 @@ export async function apiRequest<T>(
   options: RequestInit = {},
 ): Promise<T> {
   const headers = new Headers(options.headers);
-  if (options.body && !headers.has("Content-Type")) {
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+
+  // The browser must set the multipart boundary for FormData uploads.
+  if (options.body && !isFormData && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -92,4 +123,95 @@ export async function ensureCsrfToken() {
     method: "POST",
   });
   saveCsrfToken(result.csrf_token);
+}
+
+
+export type ParticipantImportResult = {
+  batch_id: string;
+  program_id: string;
+  source_sha256: string;
+  source_rows: number;
+  eligible_count: number;
+  created_count: number;
+  already_present_count: number;
+  not_joined_count: number;
+  not_approved_count: number;
+  invalid_count: number;
+  duplicate_count: number;
+  idempotent_replay: boolean;
+};
+
+
+export async function apiRequestText(
+  path: string,
+  options: RequestInit = {},
+): Promise<string> {
+  const headers = new Headers(options.headers);
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+
+  if (options.body && !isFormData && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const method = (options.method ?? "GET").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const csrfToken = getCsrfToken();
+    if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    method,
+    headers,
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    let message = `Request failed (${response.status}).`;
+    try {
+      const body = (await response.json()) as ApiErrorBody;
+      if (typeof body.detail === "string") message = body.detail;
+      else if (Array.isArray(body.detail) && body.detail[0]?.msg) {
+        message = body.detail[0].msg;
+      }
+    } catch {
+      // Keep the safe status-based message when the response is not JSON.
+    }
+    throw new ApiError(message, response.status);
+  }
+
+  return response.text();
+}
+
+
+export async function apiRequestBlob(
+  path: string,
+  options: RequestInit = {},
+): Promise<Blob> {
+  const headers = new Headers(options.headers);
+  const method = (options.method ?? "GET").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const csrfToken = getCsrfToken();
+    if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
+  }
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    method,
+    headers,
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    let message = `Request failed (${response.status}).`;
+    try {
+      const body = (await response.json()) as ApiErrorBody;
+      if (typeof body.detail === "string") message = body.detail;
+    } catch {
+      // Keep the status-based message for non-JSON errors.
+    }
+    throw new ApiError(message, response.status);
+  }
+  return response.blob();
 }

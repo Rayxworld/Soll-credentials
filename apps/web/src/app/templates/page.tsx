@@ -1,15 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import DashboardShell from "@/components/dashboard-shell";
 import DashboardHeader from "@/components/dashboard-header";
 
 type TemplateStyle = "classic" | "modern" | "minimal";
 
 const presets: { id: TemplateStyle; name: string; description: string; color: string }[] = [
-  { id: "classic", name: "Heritage", description: "Formal border and traditional layout", color: "#17345f" },
-  { id: "modern", name: "Modern", description: "Bold colour, clean geometry", color: "#3156d8" },
-  { id: "minimal", name: "Minimal", description: "Quiet typography and open space", color: "#17766b" },
+  { id: "classic", name: "Heritage", description: "Formal border in monochrome", color: "#222222" },
+  { id: "modern", name: "Modern", description: "Strong black header and clean geometry", color: "#444444" },
+  { id: "minimal", name: "Minimal", description: "Quiet typography and open space", color: "#777777" },
 ];
 
 const fieldClass =
@@ -17,17 +17,41 @@ const fieldClass =
 
 export default function TemplateStudioPage() {
   const [style, setStyle] = useState<TemplateStyle>("classic");
-  const [accent, setAccent] = useState("#17345f");
+  const [accent, setAccent] = useState("#222222");
   const [organisation, setOrganisation] = useState("SOLL Network");
-  const [certificateTitle, setCertificateTitle] = useState("Certificate of Completion");
-  const [recipient, setRecipient] = useState("John Doe");
-  const [programme, setProgramme] = useState("Introduction to Cybersecurity");
-  const [date, setDate] = useState("26 November 2026");
-  const [signatory, setSignatory] = useState("Programme Director");
+  const [certificateTitle, setCertificateTitle] = useState("Certificate of Participation");
+  const [recipient, setRecipient] = useState("");
+  const [programme, setProgramme] = useState("T3 Program");
+  const [date, setDate] = useState("");
+  const [signatory, setSignatory] = useState("Authorised Representative");
   const [logo, setLogo] = useState("");
   const [notice, setNotice] = useState("");
 
   const selectedPreset = useMemo(() => presets.find((item) => item.id === style)!, [style]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("soll-template-demo-draft");
+      if (!saved) return;
+      const draft: unknown = JSON.parse(saved);
+      if (!draft || typeof draft !== "object") return;
+      const value = draft as Record<string, unknown>;
+      if (value.style === "classic" || value.style === "modern" || value.style === "minimal") {
+        setStyle(value.style);
+      }
+      if (typeof value.accent === "string" && /^#[0-9a-f]{6}$/i.test(value.accent)) setAccent(value.accent);
+      if (typeof value.organisation === "string") setOrganisation(value.organisation);
+      if (typeof value.certificateTitle === "string") setCertificateTitle(value.certificateTitle);
+      if (typeof value.recipient === "string") setRecipient(value.recipient);
+      if (typeof value.programme === "string") setProgramme(value.programme);
+      if (typeof value.date === "string") setDate(value.date);
+      if (typeof value.signatory === "string") setSignatory(value.signatory);
+      if (typeof value.logo === "string" && value.logo.startsWith("data:image/")) setLogo(value.logo);
+      setNotice("Saved draft restored on this device.");
+    } catch {
+      setNotice("A saved draft could not be restored. You can continue editing.");
+    }
+  }, []);
 
   function choosePreset(id: TemplateStyle) {
     setStyle(id);
@@ -37,7 +61,7 @@ export default function TemplateStudioPage() {
 
   function saveDraft() {
     const draft = {
-      style, accent, organisation, certificateTitle, recipient, programme, date, signatory,
+      style, accent, organisation, certificateTitle, recipient, programme, date, signatory, logo,
     };
     try {
       localStorage.setItem("soll-template-demo-draft", JSON.stringify(draft));
@@ -71,7 +95,7 @@ export default function TemplateStudioPage() {
         <div>
           <p className="text-sm font-medium text-[#397454]">Template studio</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#20382c]">Design your certificate</h1>
-          <p className="mt-1 text-sm text-[#879188]">Make a certificate that reflects your organisation.</p>
+          <p className="mt-1 text-sm text-[#879188]">Prepare a participation certificate for verified T3 attendees.</p>
         </div>
         <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800">
           Demo preview · not yet connected to the API
@@ -114,7 +138,7 @@ export default function TemplateStudioPage() {
               <input className={fieldClass} value={organisation} onChange={(e) => setOrganisation(e.target.value)} />
             </label>
             <label className="mt-3 block text-xs font-medium text-[#718075]">
-              Certificate heading
+              Certificate title
               <input className={fieldClass} value={certificateTitle} onChange={(e) => setCertificateTitle(e.target.value)} />
             </label>
             <label className="mt-3 block text-xs font-medium text-[#718075]">
@@ -122,13 +146,13 @@ export default function TemplateStudioPage() {
               <input className={fieldClass} value={recipient} onChange={(e) => setRecipient(e.target.value)} />
             </label>
             <label className="mt-3 block text-xs font-medium text-[#718075]">
-              Programme / achievement
+              Programme name
               <input className={fieldClass} value={programme} onChange={(e) => setProgramme(e.target.value)} />
             </label>
             <div className="mt-3 grid grid-cols-2 gap-3">
               <label className="block text-xs font-medium text-[#718075]">
                 Issue date
-                <input className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} />
+                <input type="date" className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} />
               </label>
               <label className="block text-xs font-medium text-[#718075]">
                 Signatory title
@@ -157,6 +181,7 @@ export default function TemplateStudioPage() {
             </label>
             <label className="mt-3 block text-xs font-medium text-[#718075]">
               Organisation logo
+              <p className="mt-1 text-[11px] leading-4 text-[#879188]">Use the black combined SOLL Network logo on this light certificate. The logo is displayed without cropping.</p>
               <input
                 type="file"
                 accept="image/*"
@@ -175,7 +200,7 @@ export default function TemplateStudioPage() {
             </button>
           </div>
           {notice && <p role="status" className="text-xs font-medium text-emerald-700">{notice}</p>}
-          <p className="text-xs leading-5 text-[#a4ada2]">This presentation build saves a draft in this browser only. Server-side template storage and PDF generation are not connected yet.</p>
+          <p className="text-xs leading-5 text-[#a4ada2]">This is a local design preview only. It is not an issued certificate. Server-side template storage, verified branding, QR codes and PDF generation are not connected yet.</p>
         </section>
 
         <section className="min-w-0">
@@ -196,17 +221,17 @@ export default function TemplateStudioPage() {
               {style === "classic" && <div className="absolute inset-2 border border-current opacity-30" style={{ color: accent }} />}
               {style === "modern" && <div className="absolute -right-16 top-10 h-44 w-44 rotate-45 opacity-10" style={{ background: accent }} />}
               <div className={`relative flex h-full flex-col items-center justify-center px-[7%] py-[5%] ${style === "modern" ? "pt-[14%]" : ""}`}>
-                <div className="mb-[2%] flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 text-lg font-bold sm:h-16 sm:w-16 sm:text-2xl" style={{ borderColor: accent, color: accent }}>
-                  {logo ? <span aria-label="Organisation logo" role="img" className="h-full w-full bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url(${logo})` }} /> : <span>{organisation.trim().charAt(0) || "S"}</span>}
+                <div className="mb-[2%] flex h-10 w-[min(42%,220px)] items-center justify-center text-lg font-bold sm:h-14 sm:text-2xl" style={{ color: accent }}>
+                  {logo ? <img src={logo} alt={`${organisation || "Organisation"} logo`} className="max-h-full max-w-full object-contain" /> : <span>{organisation.trim().charAt(0) || "S"}</span>}
                 </div>
                 <p className="text-[clamp(8px,1.3vw,13px)] font-extrabold uppercase tracking-[0.2em]" style={{ color: accent }}>{organisation || "Your organisation"}</p>
                 <div className="my-[2%] h-px w-1/4" style={{ background: accent, opacity: 0.45 }} />
                 <p className="text-[clamp(9px,1.7vw,17px)] font-medium text-[#879188]">{certificateTitle || "Certificate of Achievement"}</p>
-                <p className="mt-[2%] font-serif text-[clamp(22px,5vw,48px)] leading-tight text-[#20382c]">{recipient || "Recipient name"}</p>
+                <p className="mt-[2%] font-serif text-[clamp(22px,5vw,48px)] leading-tight text-[#20382c]">{recipient || "Participant name"}</p>
                 <p className="mt-[2%] max-w-[80%] text-[clamp(8px,1.5vw,14px)] leading-relaxed text-[#718075]">
-                  has successfully completed the programme
+                  participated in the programme
                 </p>
-                <p className="mt-[1%] max-w-[85%] font-semibold text-[clamp(11px,2vw,20px)]" style={{ color: accent }}>{programme || "Programme title"}</p>
+                <p className="mt-[1%] max-w-[85%] font-semibold text-[clamp(11px,2vw,20px)]" style={{ color: accent }}>{programme || "T3 Program"}</p>
                 <p className="mt-[3%] text-[clamp(8px,1.3vw,13px)] text-[#879188]">Awarded on {date || "Issue date"}</p>
                 <div className="mt-[4%] flex w-full items-end justify-between gap-4 px-[4%]">
                   <div className="w-[32%] border-t border-[#aeb9aa] pt-1.5 text-left">
@@ -214,10 +239,8 @@ export default function TemplateStudioPage() {
                     <p className="text-[clamp(6px,0.9vw,9px)] text-[#879188]">Authorised signature</p>
                   </div>
                   <div className="hidden text-center sm:block">
-                    <div className="mx-auto grid h-10 w-10 grid-cols-3 gap-0.5 border border-slate-300 p-1 opacity-70">
-                      {Array.from({ length: 9 }).map((_, index) => <span key={index} className={index % 2 === 0 ? "bg-slate-700" : "bg-slate-200"} />)}
-                    </div>
-                    <p className="mt-1 text-[8px] text-[#a4ada2]">Verify credential</p>
+                    <div className="mx-auto flex h-10 w-10 items-center justify-center border border-dashed border-slate-300 text-[7px] text-slate-400">QR</div>
+                    <p className="mt-1 text-[8px] text-[#a4ada2]">Added after issuance</p>
                   </div>
                   <div className="w-[32%] border-t border-[#aeb9aa] pt-1.5 text-right">
                     <p className="text-[clamp(7px,1.1vw,11px)] font-semibold text-[#304438]">{organisation || "Issuing organisation"}</p>
