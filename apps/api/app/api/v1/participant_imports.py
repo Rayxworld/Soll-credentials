@@ -78,6 +78,10 @@ def _build_preview(source_rows: list[tuple[int, dict[str, str] | None]]) -> Part
             invalid += 1
             issues.append(f"Row {row_number}: missing or invalid participant name.")
             continue
+        if len(course) > 200:
+            invalid += 1
+            issues.append(f"Row {row_number}: course selection exceeds 200 characters.")
+            continue
         if not email or len(email) > 320:
             invalid += 1
             issues.append(f"Row {row_number}: missing or invalid email address.")
