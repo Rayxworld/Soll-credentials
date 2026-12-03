@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import DashboardShell from "@/components/dashboard-shell";
 import DashboardHeader from "@/components/dashboard-header";
-import { apiRequest, ApiError, Organization, RecipientSummary } from "@/lib/api";
+import { apiRequest, apiRequestBlob, ApiError, Organization, RecipientSummary } from "@/lib/api";
 
 type IssuedCredential = {
   recipient_id: string;
@@ -39,6 +39,7 @@ export default function CredentialsPage() {
   const [recipients, setRecipients] = useState<RecipientSummary[]>([]);
   const [programId, setProgramId] = useState("");
   const [issueDate, setIssueDate] = useState("2026-12-03");
+  const [previewRecipientId, setPreviewRecipientId] = useState("");
   const [credentials, setCredentials] = useState<CredentialRow[]>([]);
   const [result, setResult] = useState<IssueResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -90,6 +91,7 @@ export default function CredentialsPage() {
   ).entries()), [recipients]);
   const programmeRecipients = recipients.filter((person) => person.program_id === programId);
   const selectedOrganization = organizations.find((item) => item.id === organizationId);
+  const selectedPreviewRecipient = programmeRecipients.find((person) => person.id === previewRecipientId);
 
   async function refreshCredentials() {
     if (!organizationId) return;
@@ -99,6 +101,35 @@ export default function CredentialsPage() {
     ]);
     setRecipients(people);
     setCredentials(issued);
+  }
+
+  async function previewCertificatePdf() {
+    if (!organizationId || !programId || !selectedPreviewRecipient || !issueDate) return;
+    // Open the tab synchronously so the browser does not block the PDF after the request.
+    const previewTab = window.open("", "_blank");
+    if (!previewTab) {
+      setError("Your browser blocked the preview tab. Allow pop-ups for this site and try again.");
+      return;
+    }
+    previewTab.document.title = "SOLL Certificate PDF preview";
+    previewTab.document.body.innerHTML = "<p style='font:14px sans-serif;padding:24px'>Generating non-issued PDF preview…</p>";
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const blob = await apiRequestBlob(
+        `/api/v1/organizations/${organizationId}/programs/${programId}/recipients/${selectedPreviewRecipient.id}/preview-pdf?issue_date=${encodeURIComponent(issueDate)}`,
+        { method: "POST" },
+      );
+      const url = URL.createObjectURL(blob);
+      previewTab.location.href = url;
+      setNotice(`Generated a PDF preview for ${selectedPreviewRecipient.full_name}. No credential was issued or saved.`);
+    } catch (err) {
+      previewTab.close();
+      setError(err instanceof ApiError ? err.message : "Could not generate the PDF preview.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function issueCertificates() {
@@ -164,6 +195,24 @@ export default function CredentialsPage() {
               Issue date
               <input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} className="mt-2 w-full rounded-lg border border-[#dce3d8] bg-white px-3 py-3" />
             </label>
+          </div>
+
+          <div className="mt-6 rounded-lg border border-[#e1e6dc] p-4">
+            <div>
+              <h2 className="text-sm font-semibold text-[#20382c]">Test one actual PDF (not issued)</h2>
+              <p className="mt-1 text-xs leading-5 text-[#718075]">Generate the real PDF for one recipient to inspect the logo, course, issue date and layout. This does not create a credential, save a PDF, or issue a certificate.</p>
+            </div>
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              <label className="min-w-[240px] flex-1 text-sm font-medium text-[#304438]">
+                Test recipient
+                <select value={previewRecipientId} onChange={(e) => setPreviewRecipientId(e.target.value)} disabled={!programmeRecipients.length || busy} className="mt-2 w-full rounded-lg border border-[#dce3d8] bg-white px-3 py-3">
+                  {programmeRecipients.map((person) => <option key={person.id} value={person.id}>{person.full_name}{person.course_selected ? ` · ${person.course_selected}` : ""}</option>)}
+                </select>
+              </label>
+              <button type="button" onClick={() => void previewCertificatePdf()} disabled={busy || !selectedPreviewRecipient || !issueDate} className="rounded-lg border border-[#b8c8b8] px-4 py-2.5 text-sm font-semibold text-[#245541] hover:bg-[#f5f7f1] disabled:cursor-not-allowed disabled:opacity-50">
+                {busy ? "Generating…" : "Preview actual PDF"}
+              </button>
+            </div>
           </div>
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-lg bg-[#f5f7f1] p-4">
