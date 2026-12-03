@@ -19,6 +19,24 @@ export type Organization = {
   created_at: string;
 };
 
+export type ParticipantImportPreviewRow = {
+  source_row: number;
+  full_name: string;
+  email: string;
+  course_selected: string | null;
+};
+
+export type ParticipantImportPreview = {
+  source_rows: number;
+  eligible_count: number;
+  not_joined_count: number;
+  not_approved_count: number;
+  invalid_count: number;
+  duplicate_count: number;
+  participants: ParticipantImportPreviewRow[];
+  issues: string[];
+};
+
 type ApiErrorBody = { detail?: string | { msg?: string }[] };
 
 export class ApiError extends Error {
@@ -50,7 +68,11 @@ export async function apiRequest<T>(
   options: RequestInit = {},
 ): Promise<T> {
   const headers = new Headers(options.headers);
-  if (options.body && !headers.has("Content-Type")) {
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+
+  // The browser must set the multipart boundary for FormData uploads.
+  if (options.body && !isFormData && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
