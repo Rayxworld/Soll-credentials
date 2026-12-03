@@ -153,5 +153,5 @@ def render_certificate_pdf(*, organization_name: str, recipient_name: str, progr
             styles["IssueDate"],
         ),
     ])
-    document.build(output and story, onFirstPage=_certificate_border, onLaterPages=_certificate_border)
+    document.build(story, onFirstPage=_certificate_border, onLaterPages=_certificate_border)
     return output.getvalue()
