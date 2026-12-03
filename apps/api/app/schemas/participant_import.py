@@ -36,3 +36,17 @@ class ParticipantImportResult(BaseModel):
     invalid_count: int
     duplicate_count: int
     idempotent_replay: bool
+
+
+from datetime import datetime
+
+
+class RecipientListItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    id: UUID
+    full_name: str
+    email: str | None
+    course_selected: str | None
+    program_id: UUID | None
+    program_name: str | None
+    created_at: datetime
