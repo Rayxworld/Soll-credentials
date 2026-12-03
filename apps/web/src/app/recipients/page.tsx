@@ -123,7 +123,7 @@ export default function RecipientsPage() {
               </p>
             </div>
             <span className="rounded-full border border-[#e1e6dc] bg-white px-3 py-1.5 text-xs font-semibold text-[#53675a]">
-              Preview only
+              Controlled import
             </span>
           </div>
 
@@ -133,7 +133,7 @@ export default function RecipientsPage() {
                 Organisation
                 <select
                   value={organizationId}
-                  onChange={(event) => { setOrganizationId(event.target.value); setPreview(null); }}
+                  onChange={(event) => { setOrganizationId(event.target.value); setPreview(null); setImportResult(null); }}
                   disabled={loading || organizations.length === 0}
                   className="mt-2 w-full rounded-lg border border-[#dce3d8] bg-white px-3 py-3 text-sm outline-none focus:border-[#668b6a] disabled:opacity-60"
                   required
