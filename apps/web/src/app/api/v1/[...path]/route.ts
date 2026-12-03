@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-
 const API_ORIGIN = "https://soll-credentials-staging-api.onrender.com";
 
 async function proxy(request: NextRequest) {
@@ -37,8 +34,7 @@ async function proxy(request: NextRequest) {
       if (value) responseHeaders.set(name, value);
     }
 
-    // Forward each cookie separately. The browser stores these as first-party
-    // cookies for the Vercel preview host, then sends them back to this proxy.
+    // Forward each cookie separately so the browser stores it on this origin.
     for (const cookie of upstream.headers.getSetCookie()) {
       responseHeaders.append("set-cookie", cookie);
     }
