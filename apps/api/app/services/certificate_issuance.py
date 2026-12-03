@@ -50,6 +50,7 @@ def verify_credential_material(data: dict, commitment: bytes, encrypted_blinding
 
 
 def _certificate_border(canvas, document) -> None:
+    """Draw the double frame, restrained brand mark and balanced footer."""
     canvas.saveState()
     page_width, page_height = landscape(A4)
     canvas.setStrokeColor(colors.HexColor("#171717"))
@@ -58,17 +59,22 @@ def _certificate_border(canvas, document) -> None:
     canvas.setLineWidth(0.55)
     canvas.rect(11*mm, 11*mm, page_width-22*mm, page_height-22*mm, stroke=1, fill=0)
 
-    # Use the official SOLL Network horizontal logo supplied in the brand asset pack.
-    cx, cy = page_width/2, page_height-21*mm
     logo_path = Path(__file__).resolve().parents[1] / "assets" / "soll-network-logo.svg"
     logo = svg2rlg(str(logo_path))
-    if logo:
-        logo_width = 70*mm
+    if logo and logo.width:
+        logo_width = 56*mm
         scale = logo_width / logo.width
         logo.scale(scale, scale)
-        renderPDF.draw(logo, canvas, cx-logo_width/2, cy-(logo.height*scale)/2)
-    canvas.restoreState()
+        # Drawing dimensions are already scaled; do not scale height twice.
+        renderPDF.draw(logo, canvas, (page_width-logo.width)/2, page_height-29*mm-logo.height/2)
 
+    canvas.setFillColor(colors.HexColor("#666666"))
+    canvas.setFont("Helvetica", 8)
+    canvas.drawCentredString(page_width/2, 21*mm, f"DATE OF ISSUE  ·  {document.issue_date.strftime('%d %B %Y')}")
+    if document.credential_id and document.credential_id != "PREVIEW-NOT-ISSUED":
+        canvas.setFont("Helvetica", 6)
+        canvas.drawCentredString(page_width/2, 16*mm, f"Credential ID  ·  {document.credential_id}")
+    canvas.restoreState()
 
 def render_certificate_pdf(*, organization_name: str, recipient_name: str, program_name: str,
                            course: str | None, issue_date: date, credential_id: str) -> bytes:
@@ -77,20 +83,20 @@ def render_certificate_pdf(*, organization_name: str, recipient_name: str, progr
     document = SimpleDocTemplate(
         output, pagesize=landscape(A4),
         rightMargin=35*mm, leftMargin=35*mm,
-        topMargin=47*mm, bottomMargin=25*mm,
+        topMargin=53*mm, bottomMargin=32*mm,
     )
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(
         name="ProudlyPresents", parent=styles["Normal"],
         fontName="Helvetica-Bold", fontSize=8, leading=11,
         textColor=colors.HexColor("#555555"), alignment=1,
-        spaceAfter=8, tracking=2.0,
+        spaceAfter=10, tracking=2.0,
     ))
     styles.add(ParagraphStyle(
         name="CertificateTitle", parent=styles["Title"],
-        fontName="Times-Roman", fontSize=30, leading=36,
+        fontName="Times-Roman", fontSize=28, leading=34,
         textColor=colors.HexColor("#171717"), alignment=1,
-        spaceAfter=18,
+        spaceAfter=14,
     ))
     styles.add(ParagraphStyle(
         name="Intro", parent=styles["Normal"],
@@ -100,7 +106,7 @@ def render_certificate_pdf(*, organization_name: str, recipient_name: str, progr
     ))
     styles.add(ParagraphStyle(
         name="RecipientName", parent=styles["Heading1"],
-        fontName="Times-Bold", fontSize=26, leading=32,
+        fontName="Times-Bold", fontSize=24, leading=29,
         textColor=colors.HexColor("#111111"), alignment=1,
         spaceAfter=5,
     ))
@@ -108,7 +114,7 @@ def render_certificate_pdf(*, organization_name: str, recipient_name: str, progr
         name="Recognition", parent=styles["BodyText"],
         fontName="Times-Roman", fontSize=15, leading=21,
         textColor=colors.HexColor("#333333"), alignment=1,
-        spaceBefore=15, spaceAfter=8,
+        spaceBefore=12, spaceAfter=6,
     ))
     styles.add(ParagraphStyle(
         name="CourseTrack", parent=styles["Normal"],
@@ -127,7 +133,7 @@ def render_certificate_pdf(*, organization_name: str, recipient_name: str, progr
     safe_course = escape(course) if course else ""
     cohort = safe_program or "T3"
     story = [
-        Spacer(1, 1*mm),
+        Spacer(1, 2*mm),
         Paragraph("PROUDLY PRESENTS", styles["ProudlyPresents"]),
         Paragraph("Certificate of Participation", styles["CertificateTitle"]),
         Paragraph("This certificate is prepared for", styles["Intro"]),
@@ -145,13 +151,7 @@ def render_certificate_pdf(*, organization_name: str, recipient_name: str, progr
             f"Selected track: <b>{safe_course}</b>",
             styles["CourseTrack"],
         ))
-    story.extend([
-        Spacer(1, 18*mm),
-        Paragraph(
-            f"DATE OF ISSUE · {issue_date.strftime('%d %B %Y')}<br/>"
-            f"<font size='6'>Credential ID: {escape(credential_id)}</font>",
-            styles["IssueDate"],
-        ),
-    ])
+    document.issue_date = issue_date
+    document.credential_id = credential_id
     document.build(story, onFirstPage=_certificate_border, onLaterPages=_certificate_border)
     return output.getvalue()
