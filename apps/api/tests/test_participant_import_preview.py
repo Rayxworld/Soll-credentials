@@ -178,3 +178,66 @@ def test_preview_hides_organizations_without_membership(client, db_session):
         headers={"X-CSRF-Token": client.cookies.get("soll_csrf")},
     )
     assert response.status_code == 404
+
+
+def test_import_persists_eligible_recipient_and_is_idempotent(client, db_session):
+    from app.models import Credential, Program, Recipient, RecipientImportBatch
+
+    organization = setup_owner(db_session, client)
+    payload = csv_bytes([
+        participant("Ada Participant", "ada@example.com", course="Digital Marketing"),
+        participant("Not Joined", "absent@example.com", joined="No"),
+    ])
+    url = f"/api/v1/organizations/{organization.id}/participants/import"
+    headers = {"X-CSRF-Token": client.cookies.get("soll_csrf")}
+
+    first = client.post(url, files={"file": ("t3.csv", payload, "text/csv")}, headers=headers)
+    assert first.status_code == 201, first.text
+    body = first.json()
+    assert body["eligible_count"] == 1
+    assert body["created_count"] == 1
+    assert body["already_present_count"] == 0
+    assert body["idempotent_replay"] is False
+
+    recipient = db_session.query(Recipient).filter_by(organization_id=organization.id).one()
+    assert recipient.full_name == "Ada Participant"
+    assert recipient.email == "ada@example.com"
+    assert recipient.course_selected == "Digital Marketing"
+    assert recipient.program_id == db_session.query(Program).one().id
+    assert recipient.source_row == 2
+    assert db_session.query(RecipientImportBatch).count() == 1
+    assert db_session.query(Credential).count() == 0
+
+    second = client.post(url, files={"file": ("t3.csv", payload, "text/csv")}, headers=headers)
+    assert second.status_code == 201, second.text
+    replay = second.json()
+    assert replay["batch_id"] == body["batch_id"]
+    assert replay["created_count"] == 1
+    assert replay["idempotent_replay"] is True
+    assert db_session.query(Recipient).filter_by(organization_id=organization.id).count() == 1
+    assert db_session.query(RecipientImportBatch).count() == 1
+
+
+def test_import_skips_email_already_in_organisation(client, db_session):
+    from app.models import Recipient
+
+    organization = setup_owner(db_session, client)
+    db_session.add(Recipient(
+        organization_id=organization.id,
+        full_name="Existing Recipient",
+        email="ada@example.com",
+    ))
+    db_session.flush()
+
+    payload = csv_bytes([participant("Ada Participant", "ADA@example.com")])
+    response = client.post(
+        f"/api/v1/organizations/{organization.id}/participants/import",
+        files={"file": ("t3.csv", payload, "text/csv")},
+        headers={"X-CSRF-Token": client.cookies.get("soll_csrf")},
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["eligible_count"] == 1
+    assert body["created_count"] == 0
+    assert body["already_present_count"] == 1
+    assert db_session.query(Recipient).filter_by(organization_id=organization.id).count() == 1
