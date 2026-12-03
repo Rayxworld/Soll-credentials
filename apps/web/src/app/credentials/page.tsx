@@ -29,7 +29,6 @@ type CredentialRow = {
   verification_url: string;
 };
 
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://soll-credentialsapi.onrender.com").replace(/\/$/, "");
 const panel = "rounded-xl border border-[#e1e6dc] bg-white p-5 shadow-sm";
 const action = "rounded-lg bg-[#173b30] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#245541] disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -44,6 +43,7 @@ export default function CredentialsPage() {
   const [result, setResult] = useState<IssueResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [downloadingBatch, setDownloadingBatch] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -111,6 +111,31 @@ export default function CredentialsPage() {
     ]);
     setRecipients(people);
     setCredentials(issued);
+  }
+
+  async function downloadAllCertificates() {
+    if (!organizationId || credentials.length === 0 || downloadingBatch) return;
+    setDownloadingBatch(true);
+    setError("");
+    setNotice("");
+    try {
+      const blob = await apiRequestBlob(
+        `/api/v1/organizations/${organizationId}/credentials/batch-download`,
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "SOLL-issued-certificates.zip";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setNotice("Your ZIP archive of active issued certificates is ready.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not download the certificate archive.");
+    } finally {
+      setDownloadingBatch(false);
+    }
   }
 
   async function previewCertificatePdf() {
@@ -257,7 +282,12 @@ export default function CredentialsPage() {
               <h2 className="font-semibold text-[#20382c]">Issued certificates</h2>
               <p className="mt-1 text-sm text-[#718075]">Download PDFs or open the public verification record.</p>
             </div>
-            <button type="button" className="rounded-lg border border-[#dce3d8] px-3 py-2 text-sm font-medium text-[#304438]" onClick={() => void refreshCredentials()} disabled={!organizationId}>Refresh</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="rounded-lg border border-[#dce3d8] px-3 py-2 text-sm font-medium text-[#304438]" onClick={() => void refreshCredentials()} disabled={!organizationId}>Refresh</button>
+              <button type="button" className={action} onClick={() => void downloadAllCertificates()} disabled={!organizationId || credentials.length === 0 || downloadingBatch}>
+                {downloadingBatch ? "Preparing ZIP…" : "Download all PDFs (.zip)"}
+              </button>
+            </div>
           </div>
           {credentials.length === 0 ? (
             <div className="grid min-h-40 place-items-center text-center">
@@ -277,7 +307,7 @@ export default function CredentialsPage() {
                       <td className="py-3 pr-3 text-[#718075]">{new Date(credential.issued_at).toLocaleDateString()}</td>
                       <td className="py-3">
                         <div className="flex flex-wrap gap-3">
-                          <a className="font-semibold text-[#397454] underline" href={`${API_BASE_URL}/api/v1/public/credentials/${credential.credential_id}/pdf`} target="_blank" rel="noreferrer">PDF</a>
+                          <a className="font-semibold text-[#397454] underline" href={`/api/v1/public/credentials/${credential.credential_id}/pdf`} target="_blank" rel="noreferrer">PDF</a>
                           <a className="font-semibold text-[#397454] underline" href={`/verify?credential_id=${credential.credential_id}`} target="_blank" rel="noreferrer">Verify</a>
                         </div>
                       </td>
