@@ -6,6 +6,7 @@ import secrets
 import uuid
 from base64 import urlsafe_b64encode
 from datetime import date
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -13,6 +14,8 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
+from reportlab.graphics import renderPDF
+from svglib.svglib import svg2rlg
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
@@ -55,17 +58,15 @@ def _certificate_border(canvas, document) -> None:
     canvas.setLineWidth(0.55)
     canvas.rect(11*mm, 11*mm, page_width-22*mm, page_height-22*mm, stroke=1, fill=0)
 
-    # Compact monochrome emblem and wordmark, matching the supplied SOLL template's placement.
+    # Use the official SOLL Network horizontal logo supplied in the brand asset pack.
     cx, cy = page_width/2, page_height-21*mm
-    canvas.setFillColor(colors.HexColor("#111111"))
-    canvas.roundRect(cx-24*mm, cy-6*mm, 8*mm, 8*mm, 1.2*mm, stroke=0, fill=1)
-    canvas.setFillColor(colors.white)
-    canvas.setFont("Helvetica-Bold", 9)
-    canvas.drawCentredString(cx-20*mm, cy-3.2*mm, "S")
-    canvas.setFillColor(colors.HexColor("#171717"))
-    canvas.setFont("Helvetica", 8)
-    canvas.drawString(cx-14*mm, cy+0.4*mm, "The Soll")
-    canvas.drawString(cx-14*mm, cy-3.5*mm, "Network")
+    logo_path = Path(__file__).resolve().parents[1] / "assets" / "soll-network-logo.svg"
+    logo = svg2rlg(str(logo_path))
+    if logo:
+        logo_width = 70*mm
+        scale = logo_width / logo.width
+        logo.scale(scale, scale)
+        renderPDF.draw(logo, canvas, cx-logo_width/2, cy-(logo.height*scale)/2)
     canvas.restoreState()
 
 
@@ -113,19 +114,10 @@ def render_certificate_pdf(*, organization_name: str, recipient_name: str, progr
         Paragraph("Presented by SOLL Network", styles["BodyCenter"]),
         Spacer(1, 17*mm),
     ]
-    footer = Table([[
-        Paragraph("<b>SOLL NETWORK</b><br/>Authorised Signatory", styles["BodyCenter"]),
-        Paragraph(f"<b>{issue_date.strftime('%d %B %Y')}</b><br/>Date of Issue", styles["BodyCenter"]),
-    ]], colWidths=[75*mm, 75*mm], hAlign="CENTER")
-    footer.setStyle(TableStyle([
-        ("LINEABOVE", (0,0), (0,0), 0.65, colors.HexColor("#333333")),
-        ("LINEABOVE", (1,0), (1,0), 0.65, colors.HexColor("#333333")),
-        ("TOPPADDING", (0,0), (-1,-1), 5),
-        ("VALIGN", (0,0), (-1,-1), "TOP"),
-        ("LEFTPADDING", (0,0), (-1,-1), 10),
-        ("RIGHTPADDING", (0,0), (-1,-1), 10),
-    ]))
-    story.append(footer)
+    story.append(Paragraph(
+        f"<b>{issue_date.strftime('%d %B %Y')}</b> · Date of Issue",
+        styles["BodyCenter"],
+    ))
     story.extend([
         Spacer(1, 9*mm),
         Paragraph(f"<font size='7' color='#666666'>Credential ID: {escape(credential_id)}</font>", styles["BodyCenter"]),
