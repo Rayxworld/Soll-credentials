@@ -93,6 +93,16 @@ export default function CredentialsPage() {
   const selectedOrganization = organizations.find((item) => item.id === organizationId);
   const selectedPreviewRecipient = programmeRecipients.find((person) => person.id === previewRecipientId);
 
+  useEffect(() => {
+    if (!programmeRecipients.length) {
+      setPreviewRecipientId("");
+      return;
+    }
+    if (!programmeRecipients.some((person) => person.id === previewRecipientId)) {
+      setPreviewRecipientId(programmeRecipients[0].id);
+    }
+  }, [programmeRecipients, previewRecipientId]);
+
   async function refreshCredentials() {
     if (!organizationId) return;
     const [people, issued] = await Promise.all([
