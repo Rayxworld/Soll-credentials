@@ -1,6 +1,5 @@
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://soll-credentialsapi.onrender.com"
-).replace(/\/$/, "");
+// Route API traffic through this Next.js origin so auth cookies remain first-party.
+const API_BASE_URL = "";
 
 const CSRF_STORAGE_KEY = "soll_csrf_token";
 
