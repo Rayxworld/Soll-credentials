@@ -8,6 +8,7 @@ import {
   ApiError,
   Organization,
   ParticipantImportPreview,
+  ParticipantImportResult,
 } from "@/lib/api";
 
 const panel = "rounded-xl border border-[#e1e6dc] bg-[#fbfcf8] shadow-sm";
@@ -18,6 +19,7 @@ export default function RecipientsPage() {
   const [organizationId, setOrganizationId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ParticipantImportPreview | null>(null);
+  const [importResult, setImportResult] = useState<ParticipantImportResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +47,7 @@ export default function RecipientsPage() {
     const selected = event.target.files?.[0] ?? null;
     setFile(selected);
     setPreview(null);
+    setImportResult(null);
     setError("");
     setNotice("");
   }
@@ -56,6 +59,7 @@ export default function RecipientsPage() {
     setError("");
     setNotice("");
     setPreview(null);
+    setImportResult(null);
     try {
       const body = new FormData();
       body.append("file", file);
@@ -67,6 +71,36 @@ export default function RecipientsPage() {
       setNotice("Preview generated. No recipients, credentials, PDFs or blockchain records were created.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not validate this CSV file.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importParticipants() {
+    if (!file || !organizationId || !preview || preview.eligible_count === 0) return;
+    const confirmed = window.confirm(
+      `Import ${preview.eligible_count} eligible T3 participants into ${selectedOrganization?.name ?? "this organisation"}? This creates recipient records only. It does not issue certificates.`,
+    );
+    if (!confirmed) return;
+
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const result = await apiRequest<ParticipantImportResult>(
+        `/api/v1/organizations/${organizationId}/participants/import`,
+        { method: "POST", body },
+      );
+      setImportResult(result);
+      setNotice(
+        result.idempotent_replay
+          ? "This exact CSV was already imported. No duplicate recipients were created."
+          : "T3 recipient import completed. No certificates were issued.",
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not import these participants.");
     } finally {
       setBusy(false);
     }
@@ -175,7 +209,7 @@ export default function RecipientsPage() {
                   <h2 className="font-semibold text-[#20382c]">Eligible participants</h2>
                   <p className="mt-1 text-xs text-[#879188]">{preview.eligible_count} records passed the current rules · {preview.source_rows} source rows</p>
                 </div>
-                <span className="rounded-full bg-[#edf4e8] px-3 py-1 text-xs font-semibold text-[#315542]">Read-only preview</span>
+                <span className="rounded-full bg-[#edf4e8] px-3 py-1 text-xs font-semibold text-[#315542]">Eligibility confirmed</span>
               </div>
 
               {preview.participants.length === 0 ? (
@@ -215,8 +249,33 @@ export default function RecipientsPage() {
               </section>
             )}
 
+            <div className={`${panel} flex flex-wrap items-center justify-between gap-4 p-5`}>
+              <div>
+                <h2 className="font-semibold text-[#20382c]">Save eligible participants</h2>
+                <p className="mt-1 max-w-2xl text-xs leading-5 text-[#718075]">
+                  This creates recipient records and an import audit entry for the T3 programme. It does not create certificates, PDFs, emails or Stellar transactions.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void importParticipants()}
+                disabled={busy || preview.eligible_count === 0 || Boolean(importResult)}
+                className={button}
+              >
+                {busy ? "Importing…" : importResult ? "Import recorded" : `Import ${preview.eligible_count} eligible participants`}
+              </button>
+            </div>
+
+            {importResult && (
+              <section className={`${panel} grid gap-3 p-5 sm:grid-cols-3`}>
+                <div><p className="text-xs text-[#879188]">Created</p><p className="mt-1 text-2xl font-semibold text-[#20382c]">{importResult.created_count}</p></div>
+                <div><p className="text-xs text-[#879188]">Already present</p><p className="mt-1 text-2xl font-semibold text-[#20382c]">{importResult.already_present_count}</p></div>
+                <div><p className="text-xs text-[#879188]">Import batch</p><p className="mt-1 break-all font-mono text-xs text-[#53675a]">{importResult.batch_id}</p></div>
+              </section>
+            )}
+
             <p className="rounded-lg border border-[#e8ece4] bg-white p-4 text-xs leading-5 text-[#879188]">
-              This screen only validates and displays the uploaded CSV. It does not save recipients, create credentials, generate certificate PDFs, send emails or submit Stellar transactions.
+              Import is a separate, explicit action. The backend recalculates eligibility from the uploaded file before saving and prevents duplicate organisation email records. Credentials are not issued by this workflow.
             </p>
           </>
         )}
