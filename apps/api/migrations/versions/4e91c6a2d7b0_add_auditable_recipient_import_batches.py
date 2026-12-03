@@ -52,10 +52,11 @@ def upgrade() -> None:
         "fk_recipients_import_batch_id_recipient_import_batches",
         "recipients", "recipient_import_batches", ["import_batch_id"], ["id"], ondelete="RESTRICT",
     )
+
     # Fail with an actionable message instead of allowing a production migration
     # to fail opaquely if historical recipient rows already share an email.
-    op.execute(sa.text("""
-        DO $
+    op.execute("""
+        DO $$
         BEGIN
             IF EXISTS (
                 SELECT 1
@@ -68,8 +69,8 @@ def upgrade() -> None:
                     'Cannot add organisation-scoped unique recipient email index: existing duplicate emails must be reviewed and resolved first.';
             END IF;
         END
-        $;
-    """))
+        $$;
+    """)
     op.create_index(
         "uq_recipients_org_email_lower",
         "recipients",
