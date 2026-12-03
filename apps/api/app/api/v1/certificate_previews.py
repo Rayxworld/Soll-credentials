@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import AuthContext, require_csrf
 from app.db.dependencies import get_db
-from app.models import Program, Recipient
+from app.models import Organization, Program, Recipient
 from app.schemas.certificate_preview import CertificatePreviewRequest
 from app.services.authorization import require_permission
 
@@ -110,8 +110,12 @@ def preview_recipient_certificate(
     if program is None or program.organization_id != organization_id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Recipient programme is unavailable.")
 
+    organization = db.get(Organization, organization_id)
+    if organization is None or not organization.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found.")
+
     html = _certificate_preview_html(
-        organization_name=db.get(__import__("app.models", fromlist=["Organization"]).Organization, organization_id).name,
+        organization_name=organization.name,
         recipient_name=recipient.full_name,
         program_name=program.name,
         course_selected=recipient.course_selected,
