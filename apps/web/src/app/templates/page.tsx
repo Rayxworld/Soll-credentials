@@ -3,8 +3,6 @@
 import DashboardShell from "@/components/dashboard-shell";
 import DashboardHeader from "@/components/dashboard-header";
 
-const frame = "border border-[#171717]";
-
 export default function TemplateStudioPage() {
   return (
     <DashboardShell>
@@ -18,14 +16,10 @@ export default function TemplateStudioPage() {
             <p className="text-sm font-semibold uppercase tracking-[0.18em] text-neutral-500">SOLL Credential · T3</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">Certificate of Participation</h1>
             <p className="mt-1 max-w-2xl text-sm text-neutral-600">
-              Approved monochrome direction for SOLL Network. This is a design preview, not an issued credential.
+              Monochrome SOLL Network direction. This is a design preview, not an issued credential.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="rounded-lg bg-neutral-950 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-neutral-800"
-          >
+          <button type="button" onClick={() => window.print()} className="rounded-lg bg-neutral-950 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-neutral-800">
             Print preview
           </button>
         </section>
@@ -33,36 +27,22 @@ export default function TemplateStudioPage() {
         <section className="rounded-2xl border border-neutral-200 bg-neutral-100 p-3 sm:p-6 print:border-0 print:bg-white print:p-0">
           <article
             aria-label="SOLL Network T3 Certificate of Participation preview"
-            className={`relative mx-auto flex aspect-[1.414/1] w-full max-w-[1100px] flex-col items-center justify-center overflow-hidden bg-white px-[7%] py-[5%] text-center text-neutral-950 shadow-xl print:shadow-none ${frame}`}
+            className="certificate-print-area relative mx-auto flex aspect-[1.414/1] w-full max-w-[1100px] flex-col items-center justify-center overflow-hidden border border-neutral-900 bg-white px-[7%] py-[5%] text-center text-neutral-950 shadow-xl print:aspect-auto print:h-[190mm] print:w-[277mm] print:max-w-none print:shadow-none"
           >
             <div className="pointer-events-none absolute inset-[10px] border border-neutral-300 sm:inset-[14px]" />
             <div className="relative flex flex-col items-center">
-              <div className="text-[clamp(12px,2vw,20px)] font-black uppercase tracking-[0.22em]">
-                SOLL NETWORK
-              </div>
+              <div className="text-[clamp(12px,2vw,20px)] font-black uppercase tracking-[0.22em]">SOLL NETWORK</div>
               <div className="mt-[1.6%] h-px w-24 bg-neutral-900" />
-              <p className="mt-[3%] text-[clamp(9px,1.4vw,15px)] font-medium uppercase tracking-[0.32em] text-neutral-600">
-                T3
-              </p>
-              <h2 className="mt-[1.4%] font-serif text-[clamp(22px,4.2vw,48px)] leading-none tracking-wide">
-                Certificate
-              </h2>
-              <p className="mt-[1.2%] text-[clamp(9px,1.5vw,16px)] font-medium uppercase tracking-[0.24em] text-neutral-600">
-                of Participation
-              </p>
-              <p className="mt-[4%] text-[clamp(8px,1.25vw,14px)] text-neutral-600">
-                This certificate is presented to
-              </p>
-              <p className="mt-[1.2%] max-w-full break-words font-serif text-[clamp(18px,3.6vw,40px)] leading-tight">
-                [PARTICIPANT FULL NAME]
-              </p>
+              <p className="mt-[3%] text-[clamp(9px,1.4vw,15px)] font-medium uppercase tracking-[0.32em] text-neutral-600">T3</p>
+              <h2 className="mt-[1.4%] font-serif text-[clamp(22px,4.2vw,48px)] leading-none tracking-wide">Certificate</h2>
+              <p className="mt-[1.2%] text-[clamp(9px,1.5vw,16px)] font-medium uppercase tracking-[0.24em] text-neutral-600">of Participation</p>
+              <p className="mt-[4%] text-[clamp(8px,1.25vw,14px)] text-neutral-600">This certificate is presented to</p>
+              <p className="mt-[1.2%] max-w-full break-words font-serif text-[clamp(18px,3.6vw,40px)] leading-tight">[PARTICIPANT FULL NAME]</p>
               <div className="mt-[1.2%] h-px w-[58%] bg-neutral-300" />
               <p className="mt-[2.5%] max-w-[78%] text-[clamp(8px,1.25vw,14px)] leading-relaxed text-neutral-700">
                 in recognition of their participation in the T3 programme, presented by
               </p>
-              <p className="mt-[1%] text-[clamp(11px,1.8vw,19px)] font-bold tracking-wide">
-                SOLL NETWORK
-              </p>
+              <p className="mt-[1%] text-[clamp(11px,1.8vw,19px)] font-bold tracking-wide">SOLL NETWORK</p>
             </div>
 
             <div className="relative mt-auto flex w-full items-end justify-between gap-5 px-[2%] pt-[4%] text-left">
@@ -107,6 +87,7 @@ export default function TemplateStudioPage() {
           body { background: #fff !important; }
           body * { visibility: hidden; }
           .certificate-print-area, .certificate-print-area * { visibility: visible; }
+          .certificate-print-area { position: absolute; inset: 0; }
         }
       `}</style>
     </DashboardShell>
