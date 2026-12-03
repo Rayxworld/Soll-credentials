@@ -219,7 +219,7 @@ export default function CredentialsPage() {
                       <td className="py-3">
                         <div className="flex flex-wrap gap-3">
                           <a className="font-semibold text-[#397454] underline" href={`${API_BASE_URL}/api/v1/public/credentials/${credential.credential_id}/pdf`} target="_blank" rel="noreferrer">PDF</a>
-                          <a className="font-semibold text-[#397454] underline" href={`${API_BASE_URL}/api/v1/public/verify/${credential.credential_id}`} target="_blank" rel="noreferrer">Verify</a>
+                          <a className="font-semibold text-[#397454] underline" href={`/verify?credential_id=${credential.credential_id}`} target="_blank" rel="noreferrer">Verify</a>
                         </div>
                       </td>
                     </tr>
