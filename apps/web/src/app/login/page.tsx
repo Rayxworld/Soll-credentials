@@ -67,11 +67,11 @@ export default function LoginPage() {
         </div>
         <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#66836d]">Secure workspace access</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-[-.05em] text-[#18392c]">
-          {step === "email" ? "Sign in or create an account" : "Check your email"}
+          {step === "email" ? "SOLL owner sign in" : "Check your email"}
         </h1>
         <p className="mt-3 text-sm leading-6 text-[#78857a]">
           {step === "email"
-            ? "We'll send you a one-time verification code. No password required."
+            ? "This private workspace is only for the authorised SOLL Network owner. We’ll send a one-time verification code to your registered email."
             : `Enter the verification code sent to ${email}.`}
         </p>
 
@@ -90,7 +90,7 @@ export default function LoginPage() {
               />
             </label>
             <button disabled={busy} className="w-full rounded-xl bg-[#173b30] px-5 py-3.5 text-sm font-semibold text-white disabled:opacity-60">
-              {busy ? "Sending code…" : "Continue with email"}
+              {busy ? "Sending code…" : "Send sign-in code"}
             </button>
           </form>
         ) : (
@@ -113,7 +113,7 @@ export default function LoginPage() {
               {busy ? "Verifying…" : "Verify and sign in"}
             </button>
             <button type="button" onClick={() => { setStep("email"); setCode(""); setError(""); setNotice(""); }} className="w-full py-2 text-sm font-medium text-[#557061]">
-              Use a different email
+              Change email
             </button>
           </form>
         )}
