@@ -107,7 +107,7 @@ def test_list_recipients_requires_active_membership(client, db_session):
 
     response = client.get(f"/api/v1/organizations/{organization.id}/recipients")
 
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 def test_list_recipients_supports_bounded_pagination(client, db_session):
