@@ -146,5 +146,6 @@ def test_list_recipients_does_not_expose_foreign_programme_name(client, db_sessi
     response = client.get(f"/api/v1/organizations/{organization.id}/recipients")
 
     assert response.status_code == 200
+    assert response.json()[0]["program_id"] is None
     assert response.json()[0]["program_name"] is None
     assert "Private Foreign Programme" not in response.text
