@@ -6,14 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.db.dependencies import get_db
 from app.main import app
-from app.models import (
-    Credential,
-    Organization,
-    OrganizationMembership,
-    Program,
-    Recipient,
-    User,
-)
+from app.models import Credential, Organization, OrganizationMembership, Program, Recipient, User
 from app.services.auth_session import create_auth_session
 
 
@@ -32,7 +25,7 @@ def client(db_session):
         app.dependency_overrides.update(previous_overrides)
 
 
-def setup_preview_data(db_session, client, *, role="owner", full_name="Ada Participant", active=True):
+def setup_preview_data(db_session, client, *, full_name="Ada Participant", active=True):
     user = User(
         email=f"{uuid.uuid4().hex}@example.com",
         email_verified_at=datetime.now(timezone.utc),
@@ -50,7 +43,7 @@ def setup_preview_data(db_session, client, *, role="owner", full_name="Ada Parti
     db_session.add(OrganizationMembership(
         organization_id=organization.id,
         user_id=user.id,
-        role=role,
+        role="owner",
         is_active=active,
     ))
     program = Program(
@@ -84,7 +77,6 @@ def preview(client, organization, recipient, payload=None):
 
 def test_preview_is_authenticated_read_only_and_explicitly_unissued(client, db_session):
     organization, recipient, _user = setup_preview_data(db_session, client)
-
     response = preview(client, organization, recipient)
 
     assert response.status_code == 200
@@ -99,21 +91,13 @@ def test_preview_is_authenticated_read_only_and_explicitly_unissued(client, db_s
 
 def test_preview_escapes_recipient_and_template_text(client, db_session):
     organization, recipient, _user = setup_preview_data(
-        db_session,
-        client,
-        full_name='<script>alert("x")</script>',
+        db_session, client, full_name='<script>alert("x")</script>',
     )
-
-    response = preview(
-        client,
-        organization,
-        recipient,
-        {
-            "certificate_title": '<img src=x onerror="alert(1)">',
-            "signatory_label": "Authorised Representative",
-            "accent_color": "#222222",
-        },
-    )
+    response = preview(client, organization, recipient, {
+        "certificate_title": '<img src=x onerror="alert(1)">',
+        "signatory_label": "Authorised Representative",
+        "accent_color": "#222222",
+    })
 
     assert response.status_code == 200
     assert "<script>" not in response.text
@@ -123,36 +107,27 @@ def test_preview_escapes_recipient_and_template_text(client, db_session):
 
 
 def test_preview_rejects_invalid_accent_colour(client, db_session):
-    organization, recipient = setup_preview_data(db_session, client)
-
+    organization, recipient, _user = setup_preview_data(db_session, client)
     response = preview(
-        client,
-        organization,
-        recipient,
+        client, organization, recipient,
         {"accent_color": "red; background:url(javascript:alert(1))"},
     )
-
     assert response.status_code == 422
 
 
 def test_preview_requires_authentication(client, db_session):
-    organization, recipient = setup_preview_data(db_session, client)
+    organization, recipient, _user = setup_preview_data(db_session, client)
     client.cookies.clear()
-
     response = client.post(
         f"/api/v1/organizations/{organization.id}/recipients/{recipient.id}/certificate-preview",
         json={},
     )
-
     assert response.status_code == 401
 
 
 def test_preview_is_scoped_to_organisation(client, db_session):
-    organization, recipient = setup_preview_data(db_session, client)
-    other_organization = Organization(
-        name="Other Organisation",
-        slug=uuid.uuid4().hex,
-    )
+    _organization, recipient, user = setup_preview_data(db_session, client)
+    other_organization = Organization(name="Other Organisation", slug=uuid.uuid4().hex)
     db_session.add(other_organization)
     db_session.flush()
     db_session.add(OrganizationMembership(
@@ -164,13 +139,10 @@ def test_preview_is_scoped_to_organisation(client, db_session):
     db_session.commit()
 
     response = preview(client, other_organization, recipient)
-
     assert response.status_code == 404
 
 
 def test_preview_requires_active_organisation_membership(client, db_session):
     organization, recipient, _user = setup_preview_data(db_session, client, active=False)
-
     response = preview(client, organization, recipient)
-
     assert response.status_code == 403
