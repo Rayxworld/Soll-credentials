@@ -32,6 +32,7 @@ from app.services.auth_session import (
 )
 from app.services.email_delivery import send_otp_email
 from app.services.email_otp import (
+    normalize_email,
     request_email_otp,
     verify_email_otp,
 )
@@ -39,6 +40,15 @@ from app.services.ip_rate_limit import enforce_ip_rate_limit
 
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+def _require_owner_email(email: str) -> None:
+    configured_owner = settings.owner_email.strip()
+    if not configured_owner or normalize_email(email) != normalize_email(configured_owner):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This workspace is restricted to its authorised owner.",
+        )
 
 
 def set_auth_cookies(
@@ -96,6 +106,7 @@ def request_code(
     payload: OTPRequest,
     db: Session = Depends(get_db),
 ) -> MessageResponse:
+    _require_owner_email(str(payload.email))
     enforce_ip_rate_limit(request, db, "otp_request")
 
     try:
@@ -139,6 +150,7 @@ def verify_code(
     response: Response,
     db: Session = Depends(get_db),
 ) -> AuthenticatedResponse:
+    _require_owner_email(str(payload.email))
     enforce_ip_rate_limit(request, db, "otp_verify")
 
     try:
