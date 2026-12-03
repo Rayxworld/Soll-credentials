@@ -1,36 +1,235 @@
-﻿import DashboardShell from "@/components/dashboard-shell";
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import DashboardShell from "@/components/dashboard-shell";
 import DashboardHeader from "@/components/dashboard-header";
+import { apiRequest, ApiError, Organization, RecipientSummary } from "@/lib/api";
+
+type IssuedCredential = {
+  recipient_id: string;
+  status: string;
+  credential_id: string;
+  verification_url?: string;
+};
+type IssueResult = {
+  issue_date: string;
+  issued_count: number;
+  already_issued_count: number;
+  total_recipients: number;
+  blockchain: "not_used";
+  results: IssuedCredential[];
+};
+type CredentialRow = {
+  credential_id: string;
+  recipient_name: string;
+  program: string | null;
+  issued_at: string;
+  revoked: boolean;
+  download_url: string;
+  verification_url: string;
+};
+
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://soll-credentialsapi.onrender.com").replace(/\/$/, "");
+const panel = "rounded-xl border border-[#e1e6dc] bg-white p-5 shadow-sm";
+const action = "rounded-lg bg-[#173b30] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#245541] disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function CredentialsPage() {
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [recipients, setRecipients] = useState<RecipientSummary[]>([]);
+  const [programId, setProgramId] = useState("");
+  const [issueDate, setIssueDate] = useState("2026-12-03");
+  const [credentials, setCredentials] = useState<CredentialRow[]>([]);
+  const [result, setResult] = useState<IssueResult | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<Organization[]>("/api/v1/organizations")
+      .then((rows) => {
+        if (!active) return;
+        setOrganizations(rows);
+        setOrganizationId(rows[0]?.id ?? "");
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : "Could not load organisations.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!organizationId) {
+      setRecipients([]);
+      setCredentials([]);
+      setProgramId("");
+      return;
+    }
+    let active = true;
+    Promise.all([
+      apiRequest<RecipientSummary[]>(`/api/v1/organizations/${organizationId}/recipients?limit=500`),
+      apiRequest<CredentialRow[]>(`/api/v1/organizations/${organizationId}/credentials?limit=500`),
+    ]).then(([people, issued]) => {
+      if (!active) return;
+      setRecipients(people);
+      setCredentials(issued);
+      const programs = Array.from(new Map(people.filter((p) => p.program_id).map((p) => [p.program_id!, p.program_name ?? "Programme"])).entries());
+      setProgramId((current) => programs.some(([id]) => id === current) ? current : programs[0]?.[0] ?? "");
+    }).catch((err) => {
+      if (active) setError(err instanceof Error ? err.message : "Could not load credentials.");
+    });
+    return () => { active = false; };
+  }, [organizationId]);
+
+  const programs = useMemo(() => Array.from(new Map(
+    recipients.filter((person) => person.program_id)
+      .map((person) => [person.program_id!, person.program_name ?? "Programme"]),
+  ).entries()), [recipients]);
+  const programmeRecipients = recipients.filter((person) => person.program_id === programId);
+  const selectedOrganization = organizations.find((item) => item.id === organizationId);
+
+  async function refreshCredentials() {
+    if (!organizationId) return;
+    const [people, issued] = await Promise.all([
+      apiRequest<RecipientSummary[]>(`/api/v1/organizations/${organizationId}/recipients?limit=500`),
+      apiRequest<CredentialRow[]>(`/api/v1/organizations/${organizationId}/credentials?limit=500`),
+    ]);
+    setRecipients(people);
+    setCredentials(issued);
+  }
+
+  async function issueCertificates() {
+    if (!organizationId || !programId || !issueDate || programmeRecipients.length === 0) return;
+    const confirm = window.confirm(
+      `Issue Certificate of Participation to ${programmeRecipients.length} recipients in ${programs.find(([id]) => id === programId)?.[1]}? The issue date will be ${issueDate}. This creates real platform records and PDFs; it does not use Stellar.`,
+    );
+    if (!confirm) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setResult(null);
+    try {
+      const response = await apiRequest<IssueResult>(
+        `/api/v1/organizations/${organizationId}/programs/${programId}/issue?issue_date=${encodeURIComponent(issueDate)}`,
+        { method: "POST" },
+      );
+      setResult(response);
+      setNotice(`Issuance processed: ${response.issued_count} new certificates; ${response.already_issued_count} already existed.`);
+      await refreshCredentials();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Certificate issuance failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <DashboardShell>
       <DashboardHeader title="Credentials" />
-      <section className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h3 className="text-lg font-semibold">Issued credentials</h3>
-          <p className="mt-1 text-sm text-slate-500">Create, manage and track your organisation&apos;s credentials.</p>
-        </div>
-        <button disabled className="rounded-lg bg-indigo-600 px-5 py-3 text-sm font-medium text-white opacity-60">
-          + Issue credential
-        </button>
-      </section>
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <input disabled placeholder="Search credentials..." className="w-full max-w-sm rounded-lg border border-slate-200 px-4 py-2.5 text-sm" />
-          <select disabled className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm text-slate-500">
-            <option>All statuses</option>
-            <option>Active</option>
-            <option>Revoked</option>
-          </select>
-        </div>
-        <div className="flex min-h-72 flex-col items-center justify-center text-center">
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-50 text-2xl text-indigo-600">◇</div>
-          <h3 className="font-semibold">No credentials yet</h3>
-          <p className="mt-2 max-w-md text-sm text-slate-500">
-            Credentials issued by your organisation will appear here. Set up your programmes and recipients before issuing.
-          </p>
-        </div>
-      </section>
+      <main className="mt-8 space-y-6">
+        <section className={panel}>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[.16em] text-[#397454]">SOLL Credential · Platform issuance</p>
+              <h1 className="mt-2 text-xl font-semibold text-[#20382c]">Issue certificates of participation</h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-[#718075]">
+                Generate individual PDF certificates, store them in the credential database and make each one independently verifiable.
+                Stellar is not used for this issuance workflow.
+              </p>
+            </div>
+            <span className="rounded-full border border-[#e1e6dc] bg-[#f5f7f1] px-3 py-1.5 text-xs font-semibold text-[#53675a]">Platform verified</span>
+          </div>
+
+          {error && <p role="alert" className="mt-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+          {notice && <p role="status" className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}
+
+          <div className="mt-6 grid gap-4 md:grid-cols-3">
+            <label className="text-sm font-medium text-[#304438]">
+              Organisation
+              <select value={organizationId} onChange={(e) => { setOrganizationId(e.target.value); setResult(null); }} disabled={loading || !organizations.length} className="mt-2 w-full rounded-lg border border-[#dce3d8] bg-white px-3 py-3">
+                {organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+              </select>
+              {selectedOrganization && <span className="mt-1 block text-xs text-[#879188]">Access: {selectedOrganization.role}</span>}
+            </label>
+            <label className="text-sm font-medium text-[#304438]">
+              Programme
+              <select value={programId} onChange={(e) => setProgramId(e.target.value)} disabled={!programs.length} className="mt-2 w-full rounded-lg border border-[#dce3d8] bg-white px-3 py-3">
+                {programs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            <label className="text-sm font-medium text-[#304438]">
+              Issue date
+              <input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} className="mt-2 w-full rounded-lg border border-[#dce3d8] bg-white px-3 py-3" />
+            </label>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-lg bg-[#f5f7f1] p-4">
+            <div>
+              <p className="text-sm font-semibold text-[#20382c]">{programmeRecipients.length} active recipients in this programme</p>
+              <p className="mt-1 text-xs text-[#718075]">Existing certificates will be skipped to prevent duplicate issuance.</p>
+            </div>
+            <button type="button" onClick={() => void issueCertificates()} disabled={busy || !programId || !programmeRecipients.length || !selectedOrganization || !["owner","admin","issuer"].includes(selectedOrganization.role)} className={action}>
+              {busy ? "Issuing…" : "Issue certificates"}
+            </button>
+          </div>
+          {result && (
+            <div className="mt-5 rounded-lg border border-[#e1e6dc] p-4">
+              <h2 className="font-semibold text-[#20382c]">Issuance result</h2>
+              <p className="mt-2 text-sm text-[#53675a]">{result.issued_count} issued · {result.already_issued_count} already issued · {result.total_recipients} total</p>
+              <p className="mt-1 text-xs text-[#879188]">Issue date: {result.issue_date} · Blockchain: not used</p>
+              <ul className="mt-3 max-h-56 space-y-2 overflow-auto text-sm">
+                {result.results.map((row) => (
+                  <li key={row.recipient_id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf0e9] pt-2">
+                    <span className="text-[#304438]">{recipients.find((p) => p.id === row.recipient_id)?.full_name ?? row.recipient_id}</span>
+                    <span className="text-xs text-[#718075]">{row.status}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+
+        <section className={panel}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-[#20382c]">Issued certificates</h2>
+              <p className="mt-1 text-sm text-[#718075]">Download PDFs or open the public verification record.</p>
+            </div>
+            <button type="button" className="rounded-lg border border-[#dce3d8] px-3 py-2 text-sm font-medium text-[#304438]" onClick={() => void refreshCredentials()} disabled={!organizationId}>Refresh</button>
+          </div>
+          {credentials.length === 0 ? (
+            <div className="grid min-h-40 place-items-center text-center">
+              <p className="text-sm text-[#879188]">No certificates have been issued for this organisation yet.</p>
+            </div>
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[620px] text-left text-sm">
+                <thead className="border-b border-[#e7ebe3] text-xs uppercase tracking-wide text-[#879188]">
+                  <tr><th className="py-3 pr-3">Recipient</th><th className="py-3 pr-3">Programme</th><th className="py-3 pr-3">Issue date</th><th className="py-3">Actions</th></tr>
+                </thead>
+                <tbody>
+                  {credentials.map((credential) => (
+                    <tr key={credential.credential_id} className="border-b border-[#edf0e9]">
+                      <td className="py-3 pr-3 font-medium text-[#304438]">{credential.recipient_name}</td>
+                      <td className="py-3 pr-3 text-[#718075]">{credential.program ?? "—"}</td>
+                      <td className="py-3 pr-3 text-[#718075]">{new Date(credential.issued_at).toLocaleDateString()}</td>
+                      <td className="py-3">
+                        <div className="flex flex-wrap gap-3">
+                          <a className="font-semibold text-[#397454] underline" href={`${API_BASE_URL}/api/v1/public/credentials/${credential.credential_id}/pdf`} target="_blank" rel="noreferrer">PDF</a>
+                          <a className="font-semibold text-[#397454] underline" href={`${API_BASE_URL}/api/v1/public/verify/${credential.credential_id}`} target="_blank" rel="noreferrer">Verify</a>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </main>
     </DashboardShell>
   );
 }
