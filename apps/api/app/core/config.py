@@ -24,8 +24,10 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000,https://soll-credentials.vercel.app"
     trusted_proxy_cidrs: str = ""
 
-    # Owner-only access for the SOLL issuance workspace.
+    # Staging-only shared-password access for the authorised SOLL operators.
     owner_email: str = ""
+    owner_emails: str = ""
+    shared_access_password: SecretStr | None = None
 
     resend_api_key: SecretStr | None = None
     resend_from_email: str | None = None
