@@ -216,7 +216,11 @@ def list_recipients(
     _authorized_organization(organization_id, auth, db, permission="recipients:read")
     rows = db.execute(
         select(Recipient, Program)
-        .outerjoin(Program, Program.id == Recipient.program_id)
+        .outerjoin(
+            Program,
+            (Program.id == Recipient.program_id)
+            & (Program.organization_id == Recipient.organization_id),
+        )
         .where(
             Recipient.organization_id == organization_id,
             Recipient.is_active.is_(True),
