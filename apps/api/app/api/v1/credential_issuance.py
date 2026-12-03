@@ -42,6 +42,49 @@ def _template_version(db: Session, organization_id: UUID) -> CertificateTemplate
     return version
 
 
+@router.post(
+    "/organizations/{organization_id}/programs/{program_id}/recipients/{recipient_id}/preview-pdf",
+    response_class=Response,
+)
+def preview_recipient_certificate_pdf(
+    organization_id: UUID, program_id: UUID, recipient_id: UUID,
+    issue_date: date = Query(..., description="Preview issue date, YYYY-MM-DD"),
+    auth: AuthContext = Depends(require_csrf), db: Session = Depends(get_db),
+) -> Response:
+    """Render one recipient's actual PDF without creating a credential or audit record."""
+    require_permission(db, organization_id, auth.user.id, "credentials:read")
+    organization = db.get(Organization, organization_id)
+    program = db.scalar(select(Program).where(
+        Program.id == program_id, Program.organization_id == organization_id,
+        Program.is_active.is_(True)))
+    recipient = db.scalar(select(Recipient).where(
+        Recipient.id == recipient_id,
+        Recipient.organization_id == organization_id,
+        Recipient.program_id == program_id,
+        Recipient.is_active.is_(True)))
+    if organization is None or not organization.is_active or program is None or recipient is None:
+        raise HTTPException(status_code=404, detail="Organisation, programme or recipient not found.")
+    # Deliberately use a non-persisted preview identifier. No Credential row is created.
+    pdf = render_certificate_pdf(
+        organization_name=organization.name,
+        recipient_name=recipient.full_name,
+        program_name=program.name,
+        course=recipient.course_selected,
+        issue_date=issue_date,
+        credential_id="PREVIEW-NOT-ISSUED",
+    )
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": 'inline; filename="SOLL-certificate-preview.pdf"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-Credential-Preview": "true",
+        },
+    )
+
+
 @router.post("/organizations/{organization_id}/programs/{program_id}/issue",
              status_code=status.HTTP_201_CREATED)
 def issue_program_certificates(
