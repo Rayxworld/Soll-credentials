@@ -13,7 +13,8 @@ from app.db.dependencies import get_db
 from app.models import (CertificateTemplate, CertificateTemplateVersion, Credential,
                         Organization, Program, Recipient)
 from app.services.authorization import require_permission
-from app.services.certificate_issuance import create_credential_material, render_certificate_pdf
+from app.services.certificate_issuance import (create_credential_material,
+    render_certificate_pdf, verify_credential_material)
 
 router = APIRouter(tags=["Credentials"])
 
@@ -143,11 +144,15 @@ def verify_platform_credential(
         data = json.loads(record.credential_data.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=500, detail="Credential record is invalid.") from exc
-    return {"valid":record.revoked_at is None,"status":"active" if record.revoked_at is None else "revoked",
+    integrity_valid = verify_credential_material(data, record.commitment, record.blinding_value_encrypted)
+    is_active = record.revoked_at is None
+    return {"valid":bool(integrity_valid and is_active),
+            "status":"active" if is_active and integrity_valid else ("revoked" if not is_active else "invalid"),
             "credential_id":credential_id.lower(),"issuer":data.get("issuer"),
             "recipient_name":data.get("recipient_name"),"programme":data.get("program"),
             "course":data.get("course"),"issue_date":data.get("issue_date"),
-            "verification_method":"SOLL Credential platform database","blockchain":"not_used"}
+            "verification_method":"SOLL Credential platform database + cryptographic commitment",
+            "blockchain":"not_used"}
 
 
 @router.get("/public/credentials/{credential_id}/pdf")
