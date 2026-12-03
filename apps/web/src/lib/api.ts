@@ -115,3 +115,19 @@ export async function ensureCsrfToken() {
   });
   saveCsrfToken(result.csrf_token);
 }
+
+
+export type ParticipantImportResult = {
+  batch_id: string;
+  program_id: string;
+  source_sha256: string;
+  source_rows: number;
+  eligible_count: number;
+  created_count: number;
+  already_present_count: number;
+  not_joined_count: number;
+  not_approved_count: number;
+  invalid_count: number;
+  duplicate_count: number;
+  idempotent_replay: boolean;
+};
