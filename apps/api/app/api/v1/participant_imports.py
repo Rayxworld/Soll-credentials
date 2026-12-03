@@ -235,7 +235,7 @@ def list_recipients(
             full_name=recipient.full_name,
             email=recipient.email,
             course_selected=recipient.course_selected,
-            program_id=recipient.program_id,
+            program_id=program.id if program else None,
             program_name=program.name if program else None,
             created_at=recipient.created_at,
         )
