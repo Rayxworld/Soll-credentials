@@ -1,9 +1,12 @@
+import io
 import json
+import re
+import zipfile
 from datetime import date, datetime, time, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -173,6 +176,58 @@ def list_issued_credentials(
              "download_url":f"/api/v1/public/credentials/{c.credential_id.hex()}/pdf",
              "verification_url":f"/api/v1/public/verify/{c.credential_id.hex()}"}
             for c,r,p in rows]
+
+
+@router.get("/organizations/{organization_id}/credentials/batch-download")
+def download_organization_certificates_zip(
+    organization_id: UUID,
+    auth: AuthContext = Depends(get_current_auth),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    """Download all active, issued PDFs for an organisation as one ZIP archive."""
+    require_permission(db, organization_id, auth.user.id, "credentials:read")
+    rows = db.execute(
+        select(Credential, Recipient, Program)
+        .join(Recipient, Recipient.id == Credential.recipient_id)
+        .outerjoin(Program, Program.id == Credential.program_id)
+        .where(
+            Credential.organization_id == organization_id,
+            Credential.revoked_at.is_(None),
+        )
+        .order_by(Credential.issued_at.asc(), Recipient.full_name.asc())
+    ).all()
+    available = [(credential, recipient, program) for credential, recipient, program in rows
+                 if credential.pdf_content]
+    if not available:
+        raise HTTPException(status_code=404, detail="There are no active issued certificate PDFs to download.")
+
+    archive = io.BytesIO()
+    used_names: set[str] = set()
+    with zipfile.ZipFile(archive, mode="w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        for credential, recipient, program in available:
+            safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", recipient.full_name).strip("-._") or "recipient"
+            safe_program = re.sub(r"[^A-Za-z0-9._-]+", "-", program.name if program else "programme").strip("-._") or "programme"
+            filename = f"{safe_name}-{safe_program}-{credential.credential_id.hex()[:10]}.pdf"
+            base, suffix, counter = filename.rpartition(".")
+            candidate = filename
+            index = 2
+            while candidate.casefold() in used_names:
+                candidate = f"{base}-{index}.{suffix}"
+                index += 1
+            used_names.add(candidate.casefold())
+            bundle.writestr(candidate, credential.pdf_content)
+
+    archive.seek(0)
+    return StreamingResponse(
+        archive,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="SOLL-issued-certificates.zip"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-Certificate-Count": str(len(available)),
+        },
+    )
 
 
 @router.get("/public/verify/{credential_id}")
