@@ -1,0 +1,163 @@
+import json
+from datetime import date, datetime, time, timezone
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi.responses import Response
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.api.v1.dependencies import AuthContext, get_current_auth, require_csrf
+from app.db.dependencies import get_db
+from app.models import (CertificateTemplate, CertificateTemplateVersion, Credential,
+                        Organization, Program, Recipient)
+from app.services.authorization import require_permission
+from app.services.certificate_issuance import create_credential_material, render_certificate_pdf
+
+router = APIRouter(tags=["Credentials"])
+
+
+def _template_version(db: Session, organization_id: UUID) -> CertificateTemplateVersion:
+    template = db.scalar(select(CertificateTemplate).where(
+        CertificateTemplate.organization_id == organization_id,
+        CertificateTemplate.name == "SOLL Certificate of Participation"))
+    if template is None:
+        template = CertificateTemplate(organization_id=organization_id,
+                                       name="SOLL Certificate of Participation",
+                                       description="Versioned SOLL Network participation certificate.")
+        db.add(template)
+        db.flush()
+    version = db.scalar(select(CertificateTemplateVersion).where(
+        CertificateTemplateVersion.template_id == template.id)
+        .order_by(CertificateTemplateVersion.version_number.desc()))
+    if version is None:
+        version = CertificateTemplateVersion(
+            template_id=template.id, version_number=1,
+            configuration={"title":"Certificate of Participation","issuer":"SOLL Network",
+                           "format":"A4-landscape","revision":"1"})
+        db.add(version)
+        db.flush()
+    return version
+
+
+@router.post("/organizations/{organization_id}/programs/{program_id}/issue",
+             status_code=status.HTTP_201_CREATED)
+def issue_program_certificates(
+    organization_id: UUID, program_id: UUID,
+    issue_date: date = Query(..., description="Certificate issue date, YYYY-MM-DD"),
+    auth: AuthContext = Depends(require_csrf), db: Session = Depends(get_db),
+) -> dict:
+    """Issue one platform-verifiable participation certificate per active programme recipient."""
+    require_permission(db, organization_id, auth.user.id, "credentials:issue")
+    organization = db.get(Organization, organization_id)
+    program = db.scalar(select(Program).where(
+        Program.id == program_id, Program.organization_id == organization_id,
+        Program.is_active.is_(True)))
+    if organization is None or not organization.is_active or program is None:
+        raise HTTPException(status_code=404, detail="Organization or programme not found.")
+    version = _template_version(db, organization_id)
+    recipients = db.scalars(select(Recipient).where(
+        Recipient.organization_id == organization_id,
+        Recipient.program_id == program_id, Recipient.is_active.is_(True))
+        .order_by(Recipient.id).with_for_update()).all()
+    issued, skipped, results = 0, 0, []
+    try:
+        for recipient in recipients:
+            existing = db.scalar(select(Credential).where(
+                Credential.organization_id == organization_id,
+                Credential.recipient_id == recipient.id,
+                Credential.program_id == program_id,
+                Credential.template_version_id == version.id))
+            if existing is not None:
+                skipped += 1
+                results.append({"recipient_id":str(recipient.id),"status":"already_issued",
+                                "credential_id":existing.credential_id.hex()})
+                continue
+            payload = {"schema":"soll-participation-credential-v1","issuer":organization.name,
+                       "recipient_name":recipient.full_name,"program":program.name,
+                       "course":recipient.course_selected,"issue_date":issue_date.isoformat()}
+            credential_id, commitment, encrypted_blinding = create_credential_material(payload)
+            pdf = render_certificate_pdf(organization_name=organization.name,
+                recipient_name=recipient.full_name, program_name=program.name,
+                course=recipient.course_selected, issue_date=issue_date,
+                credential_id=credential_id.hex())
+            record = Credential(
+                credential_id=credential_id, organization_id=organization_id,
+                recipient_id=recipient.id, program_id=program_id,
+                template_version_id=version.id, issued_by_user_id=auth.user.id,
+                commitment=commitment, credential_data=json.dumps(payload, sort_keys=True,
+                    separators=(",",":"), ensure_ascii=False).encode("utf-8"),
+                blinding_value_encrypted=encrypted_blinding,
+                pdf_storage_key=f"postgres://credentials/{credential_id.hex()}",
+                pdf_content=pdf,
+                issued_at=datetime.combine(issue_date, time.min, tzinfo=timezone.utc))
+            db.add(record)
+            db.flush()
+            issued += 1
+            results.append({"recipient_id":str(recipient.id),"status":"issued",
+                            "credential_id":credential_id.hex(),
+                            "verification_url":f"/api/v1/public/verify/{credential_id.hex()}"})
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A certificate was issued concurrently. Refresh and retry; existing certificates are protected from duplicates.") from exc
+    except Exception:
+        db.rollback()
+        raise
+    return {"organization_id":str(organization_id),"program_id":str(program_id),
+            "issue_date":issue_date.isoformat(),"issued_count":issued,
+            "already_issued_count":skipped,"total_recipients":len(recipients),
+            "blockchain":"not_used","results":results}
+
+
+@router.get("/organizations/{organization_id}/credentials")
+def list_issued_credentials(
+    organization_id: UUID, limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0), auth: AuthContext = Depends(get_current_auth),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    require_permission(db, organization_id, auth.user.id, "credentials:read")
+    rows = db.execute(select(Credential, Recipient, Program).join(
+        Recipient, Recipient.id == Credential.recipient_id).outerjoin(
+        Program, Program.id == Credential.program_id).where(
+        Credential.organization_id == organization_id)
+        .order_by(Credential.issued_at.desc()).limit(limit).offset(offset)).all()
+    return [{"credential_id":c.credential_id.hex(),"recipient_name":r.full_name,
+             "program":p.name if p else None,"issued_at":c.issued_at.isoformat(),
+             "revoked":c.revoked_at is not None,
+             "download_url":f"/api/v1/public/credentials/{c.credential_id.hex()}/pdf",
+             "verification_url":f"/api/v1/public/verify/{c.credential_id.hex()}"}
+            for c,r,p in rows]
+
+
+@router.get("/public/verify/{credential_id}")
+def verify_platform_credential(
+    credential_id: str = Path(pattern=r"^[0-9a-fA-F]{64}$"),
+    db: Session = Depends(get_db),
+) -> dict:
+    record = db.scalar(select(Credential).where(Credential.credential_id == bytes.fromhex(credential_id)))
+    if record is None:
+        raise HTTPException(status_code=404, detail="Credential not found.")
+    try:
+        data = json.loads(record.credential_data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=500, detail="Credential record is invalid.") from exc
+    return {"valid":record.revoked_at is None,"status":"active" if record.revoked_at is None else "revoked",
+            "credential_id":credential_id.lower(),"issuer":data.get("issuer"),
+            "recipient_name":data.get("recipient_name"),"programme":data.get("program"),
+            "course":data.get("course"),"issue_date":data.get("issue_date"),
+            "verification_method":"SOLL Credential platform database","blockchain":"not_used"}
+
+
+@router.get("/public/credentials/{credential_id}/pdf")
+def download_platform_certificate(
+    credential_id: str = Path(pattern=r"^[0-9a-fA-F]{64}$"),
+    db: Session = Depends(get_db),
+) -> Response:
+    record = db.scalar(select(Credential).where(Credential.credential_id == bytes.fromhex(credential_id)))
+    if record is None or record.revoked_at is not None or not record.pdf_content:
+        raise HTTPException(status_code=404, detail="Active certificate not found.")
+    return Response(content=record.pdf_content, media_type="application/pdf",
+                    headers={"Content-Disposition":f'attachment; filename="SOLL-{credential_id[:12]}.pdf"',
+                             "Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
