@@ -1,11 +1,14 @@
 import hashlib
-import json
 from base64 import urlsafe_b64encode
 from datetime import date
 
 from cryptography.fernet import Fernet
 from app.core.config import settings
-from app.services.certificate_issuance import create_credential_material, render_certificate_pdf
+from app.services.certificate_issuance import (
+    create_credential_material,
+    render_certificate_pdf,
+    verify_credential_material,
+)
 
 
 def test_credential_material_is_unique_and_blinding_is_encrypted():
@@ -22,6 +25,8 @@ def test_credential_material_is_unique_and_blinding_is_encrypted():
     key = urlsafe_b64encode(hashlib.sha256(b"soll-credential-blinding-v1:" + pepper).digest())
     decrypted = Fernet(key).decrypt(first[2])
     assert len(decrypted) == 32
+    assert verify_credential_material(payload, first[1], first[2])
+    assert not verify_credential_material({**payload, "recipient_name": "Changed"}, first[1], first[2])
 
 
 def test_certificate_pdf_contains_expected_document_markers():
