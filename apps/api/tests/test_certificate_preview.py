@@ -32,7 +32,7 @@ def client(db_session):
         app.dependency_overrides.update(previous_overrides)
 
 
-def setup_preview_data(db_session, client, *, role="owner", full_name="Ada Participant"):
+def setup_preview_data(db_session, client, *, role="owner", full_name="Ada Participant", active=True):
     user = User(
         email=f"{uuid.uuid4().hex}@example.com",
         email_verified_at=datetime.now(timezone.utc),
@@ -51,7 +51,7 @@ def setup_preview_data(db_session, client, *, role="owner", full_name="Ada Parti
         organization_id=organization.id,
         user_id=user.id,
         role=role,
-        is_active=True,
+        is_active=active,
     ))
     program = Program(
         organization_id=organization.id,
@@ -71,7 +71,7 @@ def setup_preview_data(db_session, client, *, role="owner", full_name="Ada Parti
     )
     db_session.add(recipient)
     db_session.commit()
-    return organization, recipient
+    return organization, recipient, user
 
 
 def preview(client, organization, recipient, payload=None):
@@ -83,7 +83,7 @@ def preview(client, organization, recipient, payload=None):
 
 
 def test_preview_is_authenticated_read_only_and_explicitly_unissued(client, db_session):
-    organization, recipient = setup_preview_data(db_session, client)
+    organization, recipient, _user = setup_preview_data(db_session, client)
 
     response = preview(client, organization, recipient)
 
@@ -98,7 +98,7 @@ def test_preview_is_authenticated_read_only_and_explicitly_unissued(client, db_s
 
 
 def test_preview_escapes_recipient_and_template_text(client, db_session):
-    organization, recipient = setup_preview_data(
+    organization, recipient, _user = setup_preview_data(
         db_session,
         client,
         full_name='<script>alert("x")</script>',
@@ -154,6 +154,13 @@ def test_preview_is_scoped_to_organisation(client, db_session):
         slug=uuid.uuid4().hex,
     )
     db_session.add(other_organization)
+    db_session.flush()
+    db_session.add(OrganizationMembership(
+        organization_id=other_organization.id,
+        user_id=user.id,
+        role="admin",
+        is_active=True,
+    ))
     db_session.commit()
 
     response = preview(client, other_organization, recipient)
@@ -161,8 +168,8 @@ def test_preview_is_scoped_to_organisation(client, db_session):
     assert response.status_code == 404
 
 
-def test_preview_requires_template_read_permission(client, db_session):
-    organization, recipient = setup_preview_data(db_session, client, role="unprivileged")
+def test_preview_requires_active_organisation_membership(client, db_session):
+    organization, recipient, _user = setup_preview_data(db_session, client, active=False)
 
     response = preview(client, organization, recipient)
 
