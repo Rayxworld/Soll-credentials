@@ -1,0 +1,169 @@
+from datetime import datetime, timezone
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.db.dependencies import get_db
+from app.main import app
+from app.models import (
+    Credential,
+    Organization,
+    OrganizationMembership,
+    Program,
+    Recipient,
+    User,
+)
+from app.services.auth_session import create_auth_session
+
+
+@pytest.fixture
+def client(db_session):
+    def override_get_db():
+        yield db_session
+
+    previous_overrides = app.dependency_overrides.copy()
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app, client=("198.51.100.31", 50001)) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
+
+
+def setup_preview_data(db_session, client, *, role="owner", full_name="Ada Participant"):
+    user = User(
+        email=f"{uuid.uuid4().hex}@example.com",
+        email_verified_at=datetime.now(timezone.utc),
+    )
+    db_session.add(user)
+    db_session.flush()
+    session = create_auth_session(db_session, user)
+    db_session.commit()
+    client.cookies.set("soll_session", session.session_token)
+    client.cookies.set("soll_csrf", session.csrf_token)
+
+    organization = Organization(name="SOLL Network", slug=uuid.uuid4().hex)
+    db_session.add(organization)
+    db_session.flush()
+    db_session.add(OrganizationMembership(
+        organization_id=organization.id,
+        user_id=user.id,
+        role=role,
+        is_active=True,
+    ))
+    program = Program(
+        organization_id=organization.id,
+        name="T3 Program",
+        code="T3",
+        is_active=True,
+    )
+    db_session.add(program)
+    db_session.flush()
+    recipient = Recipient(
+        organization_id=organization.id,
+        full_name=full_name,
+        email=f"{uuid.uuid4().hex}@example.com",
+        course_selected="Blockchain Education",
+        program_id=program.id,
+        is_active=True,
+    )
+    db_session.add(recipient)
+    db_session.commit()
+    return organization, recipient
+
+
+def preview(client, organization, recipient, payload=None):
+    return client.post(
+        f"/api/v1/organizations/{organization.id}/recipients/{recipient.id}/certificate-preview",
+        json=payload or {},
+        headers={"X-CSRF-Token": client.cookies.get("soll_csrf")},
+    )
+
+
+def test_preview_is_authenticated_read_only_and_explicitly_unissued(client, db_session):
+    organization, recipient = setup_preview_data(db_session, client)
+
+    response = preview(client, organization, recipient)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert response.headers["cache-control"] == "no-store, max-age=0"
+    assert "PREVIEW ONLY" in response.text
+    assert "NOT AN ISSUED CERTIFICATE" in response.text
+    assert "participation in the <strong>T3 Program</strong>" in response.text
+    assert "Selected track: <strong>Blockchain Education</strong>" in response.text
+    assert db_session.query(Credential).count() == 0
+
+
+def test_preview_escapes_recipient_and_template_text(client, db_session):
+    organization, recipient = setup_preview_data(
+        db_session,
+        client,
+        full_name='<script>alert("x")</script>',
+    )
+
+    response = preview(
+        client,
+        organization,
+        recipient,
+        {
+            "certificate_title": '<img src=x onerror="alert(1)">',
+            "signatory_label": "Authorised Representative",
+            "accent_color": "#222222",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "<script>" not in response.text
+    assert "<img src=x" not in response.text
+    assert "&lt;script&gt;" in response.text
+    assert "&lt;img" in response.text
+
+
+def test_preview_rejects_invalid_accent_colour(client, db_session):
+    organization, recipient = setup_preview_data(db_session, client)
+
+    response = preview(
+        client,
+        organization,
+        recipient,
+        {"accent_color": "red; background:url(javascript:alert(1))"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_preview_requires_authentication(client, db_session):
+    organization, recipient = setup_preview_data(db_session, client)
+    client.cookies.clear()
+
+    response = client.post(
+        f"/api/v1/organizations/{organization.id}/recipients/{recipient.id}/certificate-preview",
+        json={},
+    )
+
+    assert response.status_code == 401
+
+
+def test_preview_is_scoped_to_organisation(client, db_session):
+    organization, recipient = setup_preview_data(db_session, client)
+    other_organization = Organization(
+        name="Other Organisation",
+        slug=uuid.uuid4().hex,
+    )
+    db_session.add(other_organization)
+    db_session.commit()
+
+    response = preview(client, other_organization, recipient)
+
+    assert response.status_code == 404
+
+
+def test_preview_requires_template_read_permission(client, db_session):
+    organization, recipient = setup_preview_data(db_session, client, role="unprivileged")
+
+    response = preview(client, organization, recipient)
+
+    assert response.status_code == 403
