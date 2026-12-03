@@ -14,6 +14,7 @@ from app.api.v1.dependencies import AuthContext, require_csrf
 from app.db.dependencies import get_db
 from app.models import Organization, OrganizationMembership, Program, Recipient, RecipientImportBatch
 from app.schemas.participant_import import ParticipantImportPreview, ParticipantImportPreviewRow, ParticipantImportResult
+from app.services.authorization import require_permission
 
 router = APIRouter(prefix="/organizations", tags=["Participant imports"])
 MAX_CSV_BYTES = 1_000_000
@@ -108,7 +109,7 @@ def _build_preview(source_rows: list[tuple[int, dict[str, str] | None]]) -> Part
     )
 
 
-def _authorized_organization(organization_id: UUID, auth: AuthContext, db: Session) -> Organization:
+def _authorized_organization(organization_id: UUID, auth: AuthContext, db: Session, *, permission: str) -> Organization:
     organization = db.scalar(
         select(Organization).join(OrganizationMembership, OrganizationMembership.organization_id == Organization.id)
         .where(Organization.id == organization_id, OrganizationMembership.user_id == auth.user.id, OrganizationMembership.is_active.is_(True))
@@ -117,6 +118,7 @@ def _authorized_organization(organization_id: UUID, auth: AuthContext, db: Sessi
         raise HTTPException(status_code=404, detail="Organization not found.")
     if not organization.is_active:
         raise HTTPException(status_code=409, detail="Organization is inactive.")
+    require_permission(db, organization_id, auth.user.id, permission)
     return organization
 
 
@@ -136,7 +138,7 @@ async def preview_participant_import(
     auth: AuthContext = Depends(require_csrf), db: Session = Depends(get_db),
 ) -> ParticipantImportPreview:
     """Validate a participant CSV without writing recipients or credentials."""
-    _authorized_organization(organization_id, auth, db)
+    _authorized_organization(organization_id, auth, db, permission="recipients:read")
     raw = await _read_csv(file)
     return _build_preview(_parse_participant_csv(raw))
 
@@ -147,7 +149,7 @@ async def import_participants(
     auth: AuthContext = Depends(require_csrf), db: Session = Depends(get_db),
 ) -> ParticipantImportResult:
     """Persist eligible T3 recipients once, with an auditable import batch."""
-    organization = _authorized_organization(organization_id, auth, db)
+    organization = _authorized_organization(organization_id, auth, db, permission="recipients:manage")
     raw = await _read_csv(file)
     source_hash = hashlib.sha256(raw).hexdigest()
     existing_batch = db.scalar(select(RecipientImportBatch).where(
