@@ -146,3 +146,52 @@ def test_preview_requires_active_organisation_membership(client, db_session):
     organization, recipient, _user = setup_preview_data(db_session, client, active=False)
     response = preview(client, organization, recipient)
     assert response.status_code == 403
+
+
+
+def test_preview_rejects_inactive_recipient(client, db_session):
+    organization, recipient, _user = setup_preview_data(db_session, client)
+    recipient.is_active = False
+    db_session.commit()
+
+    response = preview(client, organization, recipient)
+    assert response.status_code == 409
+
+
+def test_preview_rejects_recipient_without_programme(client, db_session):
+    organization, recipient, _user = setup_preview_data(db_session, client)
+    recipient.program_id = None
+    db_session.commit()
+
+    response = preview(client, organization, recipient)
+    assert response.status_code == 409
+
+
+def test_preview_rejects_programme_from_another_organisation(client, db_session):
+    organization, recipient, _user = setup_preview_data(db_session, client)
+    other_organization = Organization(name="Other Organisation", slug=uuid.uuid4().hex)
+    db_session.add(other_organization)
+    db_session.flush()
+    other_program = Program(
+        organization_id=other_organization.id,
+        name="Foreign Programme",
+        code="FOREIGN",
+        is_active=True,
+    )
+    db_session.add(other_program)
+    db_session.flush()
+    recipient.program_id = other_program.id
+    db_session.commit()
+
+    response = preview(client, organization, recipient)
+    assert response.status_code == 409
+
+
+def test_preview_requires_valid_csrf_token(client, db_session):
+    organization, recipient, _user = setup_preview_data(db_session, client)
+    response = client.post(
+        f"/api/v1/organizations/{organization.id}/recipients/{recipient.id}/certificate-preview",
+        json={},
+        headers={"X-CSRF-Token": "invalid-token"},
+    )
+    assert response.status_code == 403
