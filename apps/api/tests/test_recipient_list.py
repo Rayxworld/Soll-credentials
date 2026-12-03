@@ -125,3 +125,26 @@ def test_list_recipients_supports_bounded_pagination(client, db_session):
 
     assert response.status_code == 200
     assert len(response.json()) == 2
+
+
+def test_list_recipients_does_not_expose_foreign_programme_name(client, db_session):
+    organization, recipient, _program = setup_data(db_session, client)
+    foreign_organization = Organization(name="Foreign", slug=uuid.uuid4().hex)
+    db_session.add(foreign_organization)
+    db_session.flush()
+    foreign_program = Program(
+        organization_id=foreign_organization.id,
+        name="Private Foreign Programme",
+        code="FOREIGN",
+        is_active=True,
+    )
+    db_session.add(foreign_program)
+    db_session.flush()
+    recipient.program_id = foreign_program.id
+    db_session.commit()
+
+    response = client.get(f"/api/v1/organizations/{organization.id}/recipients")
+
+    assert response.status_code == 200
+    assert response.json()[0]["program_name"] is None
+    assert "Private Foreign Programme" not in response.text
