@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import DashboardShell from "@/components/dashboard-shell";
 import DashboardHeader from "@/components/dashboard-header";
 
@@ -29,6 +29,30 @@ export default function TemplateStudioPage() {
 
   const selectedPreset = useMemo(() => presets.find((item) => item.id === style)!, [style]);
 
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("soll-template-demo-draft");
+      if (!saved) return;
+      const draft: unknown = JSON.parse(saved);
+      if (!draft || typeof draft !== "object") return;
+      const value = draft as Record<string, unknown>;
+      if (value.style === "classic" || value.style === "modern" || value.style === "minimal") {
+        setStyle(value.style);
+      }
+      if (typeof value.accent === "string" && /^#[0-9a-f]{6}$/i.test(value.accent)) setAccent(value.accent);
+      if (typeof value.organisation === "string") setOrganisation(value.organisation);
+      if (typeof value.certificateTitle === "string") setCertificateTitle(value.certificateTitle);
+      if (typeof value.recipient === "string") setRecipient(value.recipient);
+      if (typeof value.programme === "string") setProgramme(value.programme);
+      if (typeof value.date === "string") setDate(value.date);
+      if (typeof value.signatory === "string") setSignatory(value.signatory);
+      if (typeof value.logo === "string" && value.logo.startsWith("data:image/")) setLogo(value.logo);
+      setNotice("Saved draft restored on this device.");
+    } catch {
+      setNotice("A saved draft could not be restored. You can continue editing.");
+    }
+  }, []);
+
   function choosePreset(id: TemplateStyle) {
     setStyle(id);
     setAccent(presets.find((item) => item.id === id)!.color);
@@ -37,7 +61,7 @@ export default function TemplateStudioPage() {
 
   function saveDraft() {
     const draft = {
-      style, accent, organisation, certificateTitle, recipient, programme, date, signatory,
+      style, accent, organisation, certificateTitle, recipient, programme, date, signatory, logo,
     };
     try {
       localStorage.setItem("soll-template-demo-draft", JSON.stringify(draft));
@@ -128,7 +152,7 @@ export default function TemplateStudioPage() {
             <div className="mt-3 grid grid-cols-2 gap-3">
               <label className="block text-xs font-medium text-[#718075]">
                 Issue date
-                <input className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} />
+                <input type="date" className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} />
               </label>
               <label className="block text-xs font-medium text-[#718075]">
                 Signatory title
