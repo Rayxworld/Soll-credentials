@@ -11,6 +11,11 @@ class OTPVerificationRequest(BaseModel):
     code: str
 
 
+class PasswordLoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
 class MessageResponse(BaseModel):
     message: str
 
