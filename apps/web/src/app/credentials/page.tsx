@@ -24,6 +24,7 @@ type CredentialRow = {
   recipient_name: string;
   program: string | null;
   issued_at: string;
+  certificate_issue_date?: string | null;
   revoked: boolean;
   download_url: string;
   verification_url: string;
