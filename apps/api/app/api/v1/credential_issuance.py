@@ -158,6 +158,162 @@ def issue_program_certificates(
             "blockchain":"not_used","results":results}
 
 
+
+
+@router.post(
+    "/organizations/{organization_id}/programs/{program_id}/issue-new-t3-batch",
+    status_code=status.HTTP_201_CREATED,
+)
+def issue_new_t3_certificate_batch(
+    organization_id: UUID,
+    program_id: UUID,
+    issue_date: date = Query(date(2026, 5, 4), description="Displayed certificate issue date"),
+    auth: AuthContext = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Issue the separately versioned T3 certificate batch without changing prior credentials."""
+    require_permission(db, organization_id, auth.user.id, "credentials:issue")
+    organization = db.get(Organization, organization_id)
+    program = db.scalar(select(Program).where(
+        Program.id == program_id,
+        Program.organization_id == organization_id,
+        Program.is_active.is_(True),
+    ))
+    if organization is None or not organization.is_active or program is None:
+        raise HTTPException(status_code=404, detail="Organization or programme not found.")
+
+    template = db.scalar(select(CertificateTemplate).where(
+        CertificateTemplate.organization_id == organization_id,
+        CertificateTemplate.name == "SOLL Certificate of Participation",
+    ))
+    if template is None:
+        template = CertificateTemplate(
+            organization_id=organization_id,
+            name="SOLL Certificate of Participation",
+            description="Versioned SOLL Network participation certificate.",
+        )
+        db.add(template)
+        db.flush()
+
+    # Fixed, named version makes this operation safely repeatable. It never
+    # increments the template version on a retry.
+    version = db.scalar(select(CertificateTemplateVersion).where(
+        CertificateTemplateVersion.template_id == template.id,
+        CertificateTemplateVersion.version_number == 2,
+    ))
+    if version is None:
+        version = CertificateTemplateVersion(
+            template_id=template.id,
+            version_number=2,
+            configuration={
+                "title": "Certificate of Participation",
+                "issuer": "SOLL Network",
+                "programme": "Training-the-trainer (T3)",
+                "display_issue_date": "4th May, 2026",
+                "format": "A4-landscape",
+                "revision": "t3-certificate-reissue-2026-05-04",
+            },
+        )
+        db.add(version)
+        db.flush()
+    elif version.configuration.get("revision") != "t3-certificate-reissue-2026-05-04":
+        raise HTTPException(status_code=409, detail="Template version 2 is already assigned to another certificate revision.")
+
+    recipients = db.scalars(select(Recipient).where(
+        Recipient.organization_id == organization_id,
+        Recipient.program_id == program_id,
+        Recipient.is_active.is_(True),
+    ).order_by(Recipient.id).with_for_update()).all()
+
+    issued, skipped, results = 0, 0, []
+    try:
+        for recipient in recipients:
+            existing = db.scalar(select(Credential).where(
+                Credential.organization_id == organization_id,
+                Credential.recipient_id == recipient.id,
+                Credential.program_id == program_id,
+                Credential.template_version_id == version.id,
+            ))
+            if existing is not None:
+                skipped += 1
+                results.append({
+                    "recipient_id": str(recipient.id),
+                    "status": "already_issued",
+                    "credential_id": existing.credential_id.hex(),
+                })
+                continue
+
+            programme_title = "Training-the-trainer (T3)"
+            payload = {
+                "schema": "soll-participation-credential-v1",
+                "issuer": "SOLL Network",
+                "recipient_name": recipient.full_name,
+                "program": programme_title,
+                "course": recipient.course_selected,
+                "issue_date": issue_date.isoformat(),
+            }
+            credential_id, commitment, encrypted_blinding = create_credential_material(payload)
+            pdf = render_certificate_pdf(
+                organization_name="SOLL Network",
+                recipient_name=recipient.full_name,
+                program_name=programme_title,
+                course=recipient.course_selected,
+                issue_date=issue_date,
+                credential_id=credential_id.hex(),
+            )
+            record = Credential(
+                credential_id=credential_id,
+                organization_id=organization_id,
+                recipient_id=recipient.id,
+                program_id=program_id,
+                template_version_id=version.id,
+                issued_by_user_id=auth.user.id,
+                commitment=commitment,
+                credential_data=json.dumps(
+                    payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                ).encode("utf-8"),
+                blinding_value_encrypted=encrypted_blinding,
+                pdf_storage_key=f"postgres://credentials/{credential_id.hex()}",
+                pdf_content=pdf,
+                # Let the database record the real issuance time. The requested
+                # programme date is stored in the signed payload and PDF only.
+            )
+            db.add(record)
+            db.flush()
+            issued += 1
+            results.append({
+                "recipient_id": str(recipient.id),
+                "status": "issued",
+                "credential_id": credential_id.hex(),
+                "verification_url": f"/api/v1/public/verify/{credential_id.hex()}",
+                "download_url": f"/api/v1/public/credentials/{credential_id.hex()}/pdf",
+            })
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="A certificate was issued concurrently. Refresh and retry; prior certificates are protected.",
+        ) from exc
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "organization_id": str(organization_id),
+        "program_id": str(program_id),
+        "programme": "Training-the-trainer (T3)",
+        "issuer": "SOLL Network",
+        "issue_date": issue_date.isoformat(),
+        "template_version": 2,
+        "issued_count": issued,
+        "already_issued_count": skipped,
+        "total_recipients": len(recipients),
+        "blockchain": "not_used",
+        "results": results,
+    }
+
+
 @router.get("/organizations/{organization_id}/credentials")
 def list_issued_credentials(
     organization_id: UUID, limit: int = Query(100, ge=1, le=500),
