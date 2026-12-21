@@ -99,6 +99,7 @@ export default function CredentialsPage() {
   ).entries()), [recipients]);
   const programmeRecipients = recipients.filter((person) => person.program_id === programId);
   const selectedOrganization = organizations.find((item) => item.id === organizationId);
+  const activeCredentialCount = credentials.filter((credential) => !credential.revoked).length;
   const selectedPreviewRecipient = programmeRecipients.find((person) => person.id === previewRecipientId);
 
   useEffect(() => {
@@ -230,6 +231,36 @@ export default function CredentialsPage() {
       <DashboardHeader title="Credentials" />
       <main className="mt-8 space-y-6">
         <section className={panel}>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#eaf1e8] text-[#245541]" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" stroke="currentColor" strokeWidth="1.8">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" />
+                </svg>
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[.16em] text-[#397454]">Bulk export</p>
+                <h2 className="mt-1 text-lg font-semibold text-[#20382c]">Download certificate batch</h2>
+                <p className="mt-1 max-w-xl text-sm leading-6 text-[#718075]">
+                  Download every active certificate PDF for this organisation together in one ZIP file. No certificates are changed.
+                </p>
+                <p className="mt-2 text-xs font-medium text-[#53675a]">
+                  {activeCredentialCount} active {activeCredentialCount === 1 ? "certificate" : "certificates"} available
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className={`${action} min-h-11 whitespace-nowrap sm:min-w-[190px]`}
+              onClick={() => void downloadAllCertificates()}
+              disabled={!organizationId || activeCredentialCount === 0 || downloadingBatch}
+            >
+              {downloadingBatch ? "Preparing ZIP…" : "Download batch (.zip)"}
+            </button>
+          </div>
+        </section>
+
+        <section className={panel}>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-[.16em] text-[#397454]">SOLL Credential · Platform issuance</p>
@@ -320,9 +351,6 @@ export default function CredentialsPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" className="rounded-lg border border-[#dce3d8] px-3 py-2 text-sm font-medium text-[#304438]" onClick={() => void refreshCredentials()} disabled={!organizationId}>Refresh</button>
-              <button type="button" className={action} onClick={() => void downloadAllCertificates()} disabled={!organizationId || credentials.length === 0 || downloadingBatch}>
-                {downloadingBatch ? "Preparing ZIP…" : "Download all PDFs (.zip)"}
-              </button>
             </div>
           </div>
           {credentials.length === 0 ? (
