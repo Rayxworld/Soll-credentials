@@ -181,6 +181,10 @@ def issue_new_t3_certificate_batch(
     ))
     if organization is None or not organization.is_active or program is None:
         raise HTTPException(status_code=404, detail="Organization or programme not found.")
+    if program.code != "T3":
+        raise HTTPException(status_code=409, detail="This reissue endpoint is restricted to the T3 programme.")
+    if issue_date != date(2026, 5, 4):
+        raise HTTPException(status_code=422, detail="The T3 reissue date is fixed at 2026-05-04.")
 
     template = db.scalar(select(CertificateTemplate).where(
         CertificateTemplate.organization_id == organization_id,
@@ -224,6 +228,11 @@ def issue_new_t3_certificate_batch(
         Recipient.program_id == program_id,
         Recipient.is_active.is_(True),
     ).order_by(Recipient.id).with_for_update()).all()
+    if len(recipients) != 42:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Expected exactly 42 eligible T3 recipients; found {len(recipients)}. No credentials were issued.",
+        )
 
     issued, skipped, results = 0, 0, []
     try:
