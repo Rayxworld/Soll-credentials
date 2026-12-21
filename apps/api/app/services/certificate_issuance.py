@@ -49,6 +49,12 @@ def verify_credential_material(data: dict, commitment: bytes, encrypted_blinding
     return hmac.compare_digest(expected, commitment)
 
 
+def _format_issue_date(value: date) -> str:
+    day = value.day
+    suffix = "th" if 11 <= day % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(day % 10, "th")
+    return f"{day}{suffix} {value.strftime('%B, %Y')}"
+
+
 def _certificate_border(canvas, document) -> None:
     """Draw a quiet branded background, double frame, top logo and centred footer."""
     canvas.saveState()
@@ -89,7 +95,7 @@ def _certificate_border(canvas, document) -> None:
 
     canvas.setFillColor(colors.HexColor("#53645A"))
     canvas.setFont("Helvetica", 8)
-    canvas.drawCentredString(page_width/2, 19*mm, f"DATE OF ISSUE  ·  {document.issue_date.strftime('%d %B %Y')}")
+    canvas.drawCentredString(page_width/2, 19*mm, f"DATE OF ISSUE  ·  {_format_issue_date(document.issue_date)}")
     if document.credential_id and document.credential_id != "PREVIEW-NOT-ISSUED":
         canvas.setFont("Helvetica", 6)
         canvas.drawCentredString(page_width/2, 15*mm, f"Credential ID  ·  {document.credential_id}")
