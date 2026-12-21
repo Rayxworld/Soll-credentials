@@ -364,7 +364,9 @@ def download_organization_certificates_zip(
     with zipfile.ZipFile(archive, mode="w", compression=zipfile.ZIP_DEFLATED) as bundle:
         for credential, recipient, program in available:
             safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", recipient.full_name).strip("-._") or "recipient"
-            signed_data = json.loads(credential.credential_data.decode("utf-8"))\n            program_label = signed_data.get("program", program.name if program else "programme")\n            safe_program = re.sub(r"[^A-Za-z0-9._-]+", "-", program_label).strip("-._") or "programme"
+            signed_data = json.loads(credential.credential_data.decode("utf-8"))
+            program_label = signed_data.get("program", program.name if program else "programme")
+            safe_program = re.sub(r"[^A-Za-z0-9._-]+", "-", program_label).strip("-._") or "programme"
             filename = f"{safe_name}-{safe_program}-{credential.credential_id.hex()[:10]}.pdf"
             base, suffix, counter = filename.rpartition(".")
             candidate = filename
