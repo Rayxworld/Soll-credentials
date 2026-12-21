@@ -5,6 +5,7 @@ from datetime import date
 from cryptography.fernet import Fernet
 from app.core.config import settings
 from app.services.certificate_issuance import (
+    _format_issue_date,
     create_credential_material,
     render_certificate_pdf,
     verify_credential_material,
@@ -52,3 +53,13 @@ def test_certificate_pdf_escapes_markup_in_participant_fields():
         credential_id="b" * 64,
     )
     assert pdf.startswith(b"%PDF-")
+
+
+def test_issue_date_uses_requested_ordinal_format():
+    assert _format_issue_date(date(2026, 5, 4)) == "4th May, 2026"
+    assert _format_issue_date(date(2026, 5, 1)) == "1st May, 2026"
+    assert _format_issue_date(date(2026, 5, 2)) == "2nd May, 2026"
+    assert _format_issue_date(date(2026, 5, 3)) == "3rd May, 2026"
+    assert _format_issue_date(date(2026, 5, 11)) == "11th May, 2026"
+    assert _format_issue_date(date(2026, 5, 12)) == "12th May, 2026"
+    assert _format_issue_date(date(2026, 5, 13)) == "13th May, 2026"
