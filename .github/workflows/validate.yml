@@ -48,7 +48,7 @@ jobs:
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
-          sudo apt-get install --yes postgresql-client
+          sudo apt-get install --yes postgresql-client libcairo2-dev pkg-config
       - name: Create isolated test database
         env:
           PGPASSWORD: soll_test_password
