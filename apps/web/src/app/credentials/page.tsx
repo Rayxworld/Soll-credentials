@@ -167,6 +167,31 @@ export default function CredentialsPage() {
     }
   }
 
+  async function issueNewT3Batch() {
+    if (!organizationId || !programId || programmeRecipients.length === 0) return;
+    const confirmed = window.confirm(
+      `Create the new Training-the-trainer (T3) certificate batch for all ${programmeRecipients.length} active recipients? The displayed issue date will be 4th May, 2026. Existing certificates will remain unchanged.`,
+    );
+    if (!confirmed) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setResult(null);
+    try {
+      const response = await apiRequest<IssueResult>(
+        `/api/v1/organizations/${organizationId}/programs/${programId}/issue-new-t3-batch?issue_date=2026-05-04`,
+        { method: "POST" },
+      );
+      setResult(response);
+      setNotice(`New T3 batch processed: ${response.issued_count} issued; ${response.already_issued_count} already existed in this new batch.`);
+      await refreshCredentials();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "New T3 certificate batch failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function issueCertificates() {
     if (!organizationId || !programId || !issueDate || programmeRecipients.length === 0) return;
     const confirm = window.confirm(
@@ -255,6 +280,9 @@ export default function CredentialsPage() {
               <p className="text-sm font-semibold text-[#20382c]">{programmeRecipients.length} active recipients in this programme</p>
               <p className="mt-1 text-xs text-[#718075]">Existing certificates will be skipped to prevent duplicate issuance.</p>
             </div>
+            <button type="button" onClick={() => void issueNewT3Batch()} disabled={busy || !programId || !programmeRecipients.length || !selectedOrganization || !["owner","admin","issuer"].includes(selectedOrganization.role)} className={action}>
+              {busy ? "Issuing…" : "Issue new T3 batch"}
+            </button>
             <button type="button" onClick={() => void issueCertificates()} disabled={busy || !programId || !programmeRecipients.length || !selectedOrganization || !["owner","admin","issuer"].includes(selectedOrganization.role)} className={action}>
               {busy ? "Issuing…" : "Issue certificates"}
             </button>
