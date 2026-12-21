@@ -327,7 +327,9 @@ def list_issued_credentials(
         Credential.organization_id == organization_id)
         .order_by(Credential.issued_at.desc()).limit(limit).offset(offset)).all()
     return [{"credential_id":c.credential_id.hex(),"recipient_name":r.full_name,
-             "program":json.loads(c.credential_data.decode("utf-8")).get("program", p.name if p else None),\n             "certificate_issue_date":json.loads(c.credential_data.decode("utf-8")).get("issue_date"),\n             "issued_at":c.issued_at.isoformat(),
+             "program":json.loads(c.credential_data.decode("utf-8")).get("program", p.name if p else None),
+             "certificate_issue_date":json.loads(c.credential_data.decode("utf-8")).get("issue_date"),
+             "issued_at":c.issued_at.isoformat(),
              "revoked":c.revoked_at is not None,
              "download_url":f"/api/v1/public/credentials/{c.credential_id.hex()}/pdf",
              "verification_url":f"/api/v1/public/verify/{c.credential_id.hex()}"}
