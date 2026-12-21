@@ -29,6 +29,13 @@ type CredentialRow = {
   verification_url: string;
 };
 
+function formatCertificateDate(value?: string | null, fallback?: string) {
+  if (!value) return fallback ? new Date(fallback).toLocaleDateString() : "—";
+  const [year, month, day] = value.split("-").map(Number);
+  const suffix = day >= 11 && day <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th";
+  return `${day}${suffix} ${new Date(Date.UTC(year, month - 1, 1)).toLocaleString("en-GB", { month: "long", timeZone: "UTC" })}, ${year}`;
+}
+
 const panel = "rounded-xl border border-[#e1e6dc] bg-white p-5 shadow-sm";
 const action = "rounded-lg bg-[#173b30] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#245541] disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -332,7 +339,7 @@ export default function CredentialsPage() {
                     <tr key={credential.credential_id} className="border-b border-[#edf0e9]">
                       <td className="py-3 pr-3 font-medium text-[#304438]">{credential.recipient_name}</td>
                       <td className="py-3 pr-3 text-[#718075]">{credential.program ?? "—"}</td>
-                      <td className="py-3 pr-3 text-[#718075]">{new Date(credential.issued_at).toLocaleDateString()}</td>
+                      <td className="py-3 pr-3 text-[#718075]">{formatCertificateDate(credential.certificate_issue_date, credential.issued_at)}</td>
                       <td className="py-3">
                         <div className="flex flex-wrap gap-3">
                           <a className="font-semibold text-[#397454] underline" href={`/api/v1/public/credentials/${credential.credential_id}/pdf`} target="_blank" rel="noreferrer">PDF</a>
