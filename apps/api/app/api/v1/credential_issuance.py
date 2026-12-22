@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from fastapi.responses import Response, StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -361,9 +361,16 @@ def list_issued_credentials(
     require_permission(db, organization_id, auth.user.id, "credentials:read")
     rows = db.execute(select(Credential, Recipient, Program).join(
         Recipient, Recipient.id == Credential.recipient_id).outerjoin(
-        Program, Program.id == Credential.program_id).where(
-        Credential.organization_id == organization_id)
-        .order_by(Credential.issued_at.desc()).limit(limit).offset(offset)).all()
+        Program, Program.id == Credential.program_id).outerjoin(
+        CertificateTemplateVersion,
+        CertificateTemplateVersion.id == Credential.template_version_id,
+    ).where(
+        Credential.organization_id == organization_id,
+        # Keep the corrected T3 reissue (template v2) as the active certificate
+        # set. Older T3 issuance rows remain in the database for audit/verification,
+        # but are excluded from the operational list and batch export.
+        or_(Program.code != "T3", CertificateTemplateVersion.version_number == 2),
+    ).order_by(Credential.issued_at.desc()).limit(limit).offset(offset)).all()
     return [{"credential_id":c.credential_id.hex(),"recipient_name":r.full_name,
              "program":json.loads(c.credential_data.decode("utf-8")).get("program", p.name if p else None),
              "certificate_issue_date":json.loads(c.credential_data.decode("utf-8")).get("issue_date"),
@@ -386,9 +393,16 @@ def download_organization_certificates_zip(
         select(Credential, Recipient, Program)
         .join(Recipient, Recipient.id == Credential.recipient_id)
         .outerjoin(Program, Program.id == Credential.program_id)
+        .outerjoin(
+            CertificateTemplateVersion,
+            CertificateTemplateVersion.id == Credential.template_version_id,
+        )
         .where(
             Credential.organization_id == organization_id,
             Credential.revoked_at.is_(None),
+            # Export only the corrected T3 reissue batch (template v2). Keep
+            # previous T3 rows stored for audit, but out of the active ZIP.
+            or_(Program.code != "T3", CertificateTemplateVersion.version_number == 2),
         )
         .order_by(Credential.issued_at.asc(), Recipient.full_name.asc())
     ).all()
