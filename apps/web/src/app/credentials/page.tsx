@@ -24,10 +24,18 @@ type CredentialRow = {
   recipient_name: string;
   program: string | null;
   issued_at: string;
+  certificate_issue_date?: string | null;
   revoked: boolean;
   download_url: string;
   verification_url: string;
 };
+
+function formatCertificateDate(value?: string | null, fallback?: string) {
+  if (!value) return fallback ? new Date(fallback).toLocaleDateString() : "—";
+  const [year, month, day] = value.split("-").map(Number);
+  const suffix = day >= 11 && day <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th";
+  return `${day}${suffix} ${new Date(Date.UTC(year, month - 1, 1)).toLocaleString("en-GB", { month: "long", timeZone: "UTC" })}, ${year}`;
+}
 
 const panel = "rounded-xl border border-[#e1e6dc] bg-white p-5 shadow-sm";
 const action = "rounded-lg bg-[#173b30] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#245541] disabled:cursor-not-allowed disabled:opacity-50";
@@ -91,6 +99,7 @@ export default function CredentialsPage() {
   ).entries()), [recipients]);
   const programmeRecipients = recipients.filter((person) => person.program_id === programId);
   const selectedOrganization = organizations.find((item) => item.id === organizationId);
+  const activeCredentialCount = credentials.filter((credential) => !credential.revoked).length;
   const selectedPreviewRecipient = programmeRecipients.find((person) => person.id === previewRecipientId);
 
   useEffect(() => {
@@ -167,6 +176,31 @@ export default function CredentialsPage() {
     }
   }
 
+  async function issueNewT3Batch() {
+    if (!organizationId || !programId || programmeRecipients.length === 0) return;
+    const confirmed = window.confirm(
+      `Create the new Training-the-trainer (T3) certificate batch for all ${programmeRecipients.length} active recipients? The displayed issue date will be 4th May, 2026. Existing certificates will remain unchanged.`,
+    );
+    if (!confirmed) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setResult(null);
+    try {
+      const response = await apiRequest<IssueResult>(
+        `/api/v1/organizations/${organizationId}/programs/${programId}/issue-new-t3-batch?issue_date=2026-05-04`,
+        { method: "POST" },
+      );
+      setResult(response);
+      setNotice(`New T3 batch processed: ${response.issued_count} issued; ${response.already_issued_count} already existed in this new batch.`);
+      await refreshCredentials();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "New T3 certificate batch failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function issueCertificates() {
     if (!organizationId || !programId || !issueDate || programmeRecipients.length === 0) return;
     const confirm = window.confirm(
@@ -196,6 +230,36 @@ export default function CredentialsPage() {
     <DashboardShell>
       <DashboardHeader title="Credentials" />
       <main className="mt-8 space-y-6">
+        <section className={panel}>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#eaf1e8] text-[#245541]" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" stroke="currentColor" strokeWidth="1.8">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" />
+                </svg>
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[.16em] text-[#397454]">Bulk export</p>
+                <h2 className="mt-1 text-lg font-semibold text-[#20382c]">Download certificate batch</h2>
+                <p className="mt-1 max-w-xl text-sm leading-6 text-[#718075]">
+                  Download every active certificate PDF for this organisation together in one ZIP file. No certificates are changed.
+                </p>
+                <p className="mt-2 text-xs font-medium text-[#53675a]">
+                  {activeCredentialCount} active {activeCredentialCount === 1 ? "certificate" : "certificates"} available
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className={`${action} min-h-11 whitespace-nowrap sm:min-w-[190px]`}
+              onClick={() => void downloadAllCertificates()}
+              disabled={!organizationId || activeCredentialCount === 0 || downloadingBatch}
+            >
+              {downloadingBatch ? "Preparing ZIP…" : "Download batch (.zip)"}
+            </button>
+          </div>
+        </section>
+
         <section className={panel}>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -255,6 +319,9 @@ export default function CredentialsPage() {
               <p className="text-sm font-semibold text-[#20382c]">{programmeRecipients.length} active recipients in this programme</p>
               <p className="mt-1 text-xs text-[#718075]">Existing certificates will be skipped to prevent duplicate issuance.</p>
             </div>
+            <button type="button" onClick={() => void issueNewT3Batch()} disabled={busy || !programId || !programmeRecipients.length || !selectedOrganization || !["owner","admin","issuer"].includes(selectedOrganization.role)} className={action}>
+              {busy ? "Issuing…" : "Issue new T3 batch"}
+            </button>
             <button type="button" onClick={() => void issueCertificates()} disabled={busy || !programId || !programmeRecipients.length || !selectedOrganization || !["owner","admin","issuer"].includes(selectedOrganization.role)} className={action}>
               {busy ? "Issuing…" : "Issue certificates"}
             </button>
@@ -284,9 +351,6 @@ export default function CredentialsPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" className="rounded-lg border border-[#dce3d8] px-3 py-2 text-sm font-medium text-[#304438]" onClick={() => void refreshCredentials()} disabled={!organizationId}>Refresh</button>
-              <button type="button" className={action} onClick={() => void downloadAllCertificates()} disabled={!organizationId || credentials.length === 0 || downloadingBatch}>
-                {downloadingBatch ? "Preparing ZIP…" : "Download all PDFs (.zip)"}
-              </button>
             </div>
           </div>
           {credentials.length === 0 ? (
@@ -304,7 +368,7 @@ export default function CredentialsPage() {
                     <tr key={credential.credential_id} className="border-b border-[#edf0e9]">
                       <td className="py-3 pr-3 font-medium text-[#304438]">{credential.recipient_name}</td>
                       <td className="py-3 pr-3 text-[#718075]">{credential.program ?? "—"}</td>
-                      <td className="py-3 pr-3 text-[#718075]">{new Date(credential.issued_at).toLocaleDateString()}</td>
+                      <td className="py-3 pr-3 text-[#718075]">{formatCertificateDate(credential.certificate_issue_date, credential.issued_at)}</td>
                       <td className="py-3">
                         <div className="flex flex-wrap gap-3">
                           <a className="font-semibold text-[#397454] underline" href={`/api/v1/public/credentials/${credential.credential_id}/pdf`} target="_blank" rel="noreferrer">PDF</a>
