@@ -21,6 +21,33 @@ from app.services.certificate_issuance import (create_credential_material,
 
 router = APIRouter(tags=["Credentials"])
 
+T3_PROGRAMME_TITLE = "Training-the-trainer (T3)"
+T3_DISPLAY_ISSUE_DATE = date(2026, 5, 4)
+
+
+def _render_existing_credential_pdf(credential: Credential, recipient: Recipient,
+                                    program: Program | None) -> bytes:
+    """Render a download from its existing credential payload without changing stored records."""
+    try:
+        signed_data = json.loads(credential.credential_data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        signed_data = {}
+
+    is_t3 = program is not None and program.code == "T3"
+    return render_certificate_pdf(
+        organization_name="SOLL Network" if is_t3 else signed_data.get("issuer", "SOLL Network"),
+        recipient_name=signed_data.get("recipient_name", recipient.full_name),
+        program_name=T3_PROGRAMME_TITLE if is_t3 else signed_data.get(
+            "program", program.name if program else "Programme"
+        ),
+        course=signed_data.get("course", recipient.course_selected),
+        issue_date=T3_DISPLAY_ISSUE_DATE if is_t3 else date.fromisoformat(
+            signed_data.get("issue_date", credential.issued_at.date().isoformat())
+        ),
+        credential_id=credential.credential_id.hex(),
+    )
+
+
 
 def _template_version(db: Session, organization_id: UUID) -> CertificateTemplateVersion:
     template = db.scalar(select(CertificateTemplate).where(
@@ -67,13 +94,15 @@ def preview_recipient_certificate_pdf(
         Recipient.is_active.is_(True)))
     if organization is None or not organization.is_active or program is None or recipient is None:
         raise HTTPException(status_code=404, detail="Organisation, programme or recipient not found.")
-    # Deliberately use a non-persisted preview identifier. No Credential row is created.
+    # T3 preview uses the approved display values, independent of stale programme metadata
+    # or a date left in the browser's preview form. No Credential row is created.
+    is_t3 = program.code == "T3"
     pdf = render_certificate_pdf(
-        organization_name=organization.name,
+        organization_name="SOLL Network" if is_t3 else organization.name,
         recipient_name=recipient.full_name,
-        program_name=program.name,
+        program_name=T3_PROGRAMME_TITLE if is_t3 else program.name,
         course=recipient.course_selected,
-        issue_date=issue_date,
+        issue_date=T3_DISPLAY_ISSUE_DATE if is_t3 else issue_date,
         credential_id="PREVIEW-NOT-ISSUED",
     )
     return Response(
@@ -384,7 +413,11 @@ def download_organization_certificates_zip(
                 candidate = f"{base}-{index}.{suffix}"
                 index += 1
             used_names.add(candidate.casefold())
-            bundle.writestr(candidate, credential.pdf_content)
+            # Re-render T3 PDFs at download time so older stored PDF bytes cannot
+            # keep showing the previous programme/date. Credential records and
+            # their signed payloads remain untouched.
+            pdf_bytes = _render_existing_credential_pdf(credential, recipient, program)
+            bundle.writestr(candidate, pdf_bytes)
 
     archive.seek(0)
     return StreamingResponse(
@@ -427,9 +460,18 @@ def download_platform_certificate(
     credential_id: str = Path(pattern=r"^[0-9a-fA-F]{64}$"),
     db: Session = Depends(get_db),
 ) -> Response:
-    record = db.scalar(select(Credential).where(Credential.credential_id == bytes.fromhex(credential_id)))
-    if record is None or record.revoked_at is not None or not record.pdf_content:
+    row = db.execute(
+        select(Credential, Recipient, Program)
+        .join(Recipient, Recipient.id == Credential.recipient_id)
+        .outerjoin(Program, Program.id == Credential.program_id)
+        .where(Credential.credential_id == bytes.fromhex(credential_id))
+    ).first()
+    if row is None:
         raise HTTPException(status_code=404, detail="Active certificate not found.")
-    return Response(content=record.pdf_content, media_type="application/pdf",
+    record, recipient, program = row
+    if record.revoked_at is not None:
+        raise HTTPException(status_code=404, detail="Active certificate not found.")
+    pdf_bytes = _render_existing_credential_pdf(record, recipient, program)
+    return Response(content=pdf_bytes, media_type="application/pdf",
                     headers={"Content-Disposition":f'attachment; filename="SOLL-{credential_id[:12]}.pdf"',
                              "Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
