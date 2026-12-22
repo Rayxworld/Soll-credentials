@@ -118,6 +118,12 @@ def render_certificate_pdf(*, organization_name: str, recipient_name: str, progr
         spaceAfter=13, tracking=2.0,
     ))
     styles.add(ParagraphStyle(
+        name="IssuerLine", parent=styles["Normal"],
+        fontName="Helvetica-Bold", fontSize=8, leading=11,
+        textColor=colors.HexColor("#53645A"), alignment=1,
+        spaceAfter=10, tracking=2.2,
+    ))
+    styles.add(ParagraphStyle(
         name="CertificateTitle", parent=styles["Title"],
         fontName="Times-Roman", fontSize=30, leading=36,
         textColor=colors.HexColor("#171717"), alignment=1,
@@ -159,7 +165,7 @@ def render_certificate_pdf(*, organization_name: str, recipient_name: str, progr
     cohort = safe_program or "T3"
     story = [
         Spacer(1, 7*mm),
-        Paragraph("PROUDLY PRESENTS", styles["ProudlyPresents"]),
+        Paragraph(f"PRESENTED BY {escape(organization_name).upper()}", styles["IssuerLine"]),
         Paragraph("Certificate of Participation", styles["CertificateTitle"]),
         Paragraph("This certificate is prepared for", styles["Intro"]),
         Paragraph(safe_name, styles["RecipientName"]),
